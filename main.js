@@ -130,6 +130,12 @@
         var ll = [c[1], c[0]];
         return gcjMode ? ll : gcj2wgs(ll);
     }
+    function fromMapLatLng(latlng) {
+        var lat = Array.isArray(latlng) ? latlng[0] : latlng.lat;
+        var lng = Array.isArray(latlng) ? latlng[1] : latlng.lng;
+        var gcj = gcjMode ? [lat, lng] : wgs2gcj([lat, lng]);
+        return [gcj[1], gcj[0]];
+    }
     var tile = null, tileIdx = 0, tileWatchdog = null;
     var basemapLocked = false; // 手动选择底图后锁定，不再自动跳变
     function activateTile(idx, silent) {
@@ -169,6 +175,7 @@
             try { refreshAllLayers(); } catch (e) { }
             try { if (typeof renderCustom === 'function') renderCustom(); } catch (e) { }
             try { if (window.__attrTable && window.__attrTable.syncLive) window.__attrTable.syncLive(); } catch (e) { }
+            try { if (window.__spatial && window.__spatial.syncCrs) window.__spatial.syncCrs(); } catch (e) { }
             if (geoLastBest && typeof geoLastBest.lat === 'number' && typeof geoLastBest.lng === 'number')
                 renderLoc(L.latLng(geoLastBest.lat, geoLastBest.lng), geoLastBest.acc, geoLastBest.src || '', 'gps', false);
             if (typeof pointsLayer !== 'undefined' && pointsLayer &&
@@ -527,6 +534,9 @@
         POI_MK[fid] = mk;
         mk.on('click', function (e) {
             if (e.originalEvent) L.DomEvent.stop(e.originalEvent);
+            if (APP_MODE === 'spatial' && window.__spatial && window.__spatial.onFeatureClick) {
+                if (window.__spatial.onFeatureClick(feat, p.name || '')) return;
+            }
             if (markMode || (measure && measure.mode) || cfEditing) return;
             var oe = e.originalEvent || {};
             var add = !!(oe.shiftKey || oe.ctrlKey || oe.metaKey);
@@ -930,7 +940,7 @@
     function uiHit(ev) {
         var t = ev && ev.originalEvent && ev.originalEvent.target;
         if (!t || !t.closest) return false;
-        return !!t.closest('.settings-panel, .basemap-panel, .mark-panel, .legend-panel, .measure-result, .records-panel, .export-panel, .attr-panel, .cl-card, .map-toast, .toolbar, .zoom-ctrl, .leaflet-popup');
+        return !!t.closest('.settings-panel, .basemap-panel, .mark-panel, .legend-panel, .measure-result, .records-panel, .export-panel, .spatial-panel, .attr-panel, .cl-card, .map-toast, .toolbar, .zoom-ctrl, .leaflet-popup');
     }
     map.on('click', function (e) {
         if (uiHit(e)) return; // v75：卡片/面板内点击不触发测量
@@ -2436,6 +2446,7 @@
         if (typeof syncCfCats === 'function') syncCfCats();
         if (typeof window.__refreshGlassVars === 'function') window.__refreshGlassVars();
         try { if (window.__attrTable && window.__attrTable.syncTheme) window.__attrTable.syncTheme(); } catch (e) { }
+        try { if (window.__spatial && window.__spatial.syncTheme) window.__spatial.syncTheme(); } catch (e) { }
         rebuildPetals();
         saveTheme();
     }
@@ -2500,7 +2511,7 @@
             var m = document.getElementById(pair[0]), o = document.getElementById(pair[1]);
             if (m && o) m.addEventListener('click', function (e) { e.stopPropagation(); o.click(); });
         });
-    [['q-locate', 'btn-locate'], ['q-home', 'btn-home'], ['q-mark', 'btn-mark'], ['q-attr', 'btn-attr-table'], ['q-records', 'btn-records']]
+    [['q-locate', 'btn-locate'], ['q-home', 'btn-home'], ['q-mark', 'btn-mark'], ['q-attr', 'btn-attr-table'], ['q-spatial', 'btn-spatial-buf'], ['q-records', 'btn-records']]
         .forEach(function (pair) {
             var m = document.getElementById(pair[0]), o = document.getElementById(pair[1]);
             if (m && o) m.addEventListener('click', function (e) { e.stopPropagation(); closeDrawer(); o.click(); });
@@ -2635,6 +2646,7 @@
     makeDraggable(document.getElementById('export-panel'), 'cd_panel_export');
     makeDraggable(document.getElementById('legend-panel'), 'cd_panel_legend');
     makeDraggable(document.getElementById('records-panel'), 'cd_panel_records');
+    makeDraggable(document.getElementById('spatial-panel'), 'cd_panel_spatial');
     function applyGlass() {
         var blur = setBlur.value, alpha = setAlpha.value, sat = setSat ? setSat.value : 150;
         // 可读性边界保护：低模糊度时自动提升背景不透明度，避免文字无法识别
@@ -2689,6 +2701,11 @@
         if (exceptId !== 'records-panel' && recP && !recP.hidden) {
             recP.hidden = true;
             if (window._recordsClearEcho) window._recordsClearEcho();
+        }
+        var spP = document.getElementById('spatial-panel');
+        if (exceptId !== 'spatial-panel' && spP && !spP.hidden) {
+            if (window.__spatial && window.__spatial.close) window.__spatial.close();
+            else spP.hidden = true;
         }
         if (!exceptId) toggleSettingsBackdrop(false);
     }
@@ -2786,6 +2803,14 @@
 
     // ---------------- 13.5 更新日志（点击顶部版本号打开） ----------------
     var CHANGELOG = [
+        {
+            v: 'v136', t: '新增空间分析：按位置选择（矩形/圆/多边形）+ 缓冲区与周边查询（第 16 节 + 挑战 1~3）',
+            pts: [
+                '按位置选择：支持在地图拖拽矩形、拖拽圆形（真实球面距离）、点击绘制任意多边形（射线法 + 边界容差精准判定，杜绝凹多边形外包盒误选），选择结果自动高亮并联动底部属性表；支持目标图层切换与数据变动自动重算',
+                '缓冲区与周边查询：支持地图点击设中心、点击已有设施自动吸附、单点/多中心叠加、或直接复用属性表当前选中行作为中心点；内置 100m / 500m / 1km / 2km 快捷半径与 m/km 切换，改半径即时重绘并刷新结果；属性表自动附加临时「距离」列并按数值由近到远排序，支持 v134 自定义导出携带距离字段',
+                '统计卡片与全系统衔接：分析面板可拖拽、可折叠、全 6 套材质包与液态玻璃同步；统计卡实时展示半径、命中数、可点击直达定位的最近设施与最远设施；空间分析临时图层与业务数据/本地存储/全局导出完全隔离，并与测距/测面/打点/编辑严格模式互斥'
+            ]
+        },
         {
             v: 'v135', t: '悬浮球展开/收起过渡动画重构（纯 GPU 双阶段缩放淡入淡出 + 清除纸笺方补丁残影）',
             pts: [
@@ -3457,7 +3482,7 @@
 
     // ---------------- 13.9 面板点击穿透拦截（玻璃弹层点击/触摸不触发地图 / 不误关悬浮球） ----------------
     (function initPanelGuard() {
-        ['settings-panel', 'basemap-panel', 'mark-panel', 'legend-panel', 'records-panel', 'export-panel', 'attr-panel', 'cl-card', 'map-toast'].forEach(function (id) {
+        ['settings-panel', 'basemap-panel', 'mark-panel', 'legend-panel', 'records-panel', 'export-panel', 'spatial-panel', 'attr-panel', 'cl-card', 'map-toast'].forEach(function (id) {
             var el = document.getElementById(id);
             if (!el) return;
             if (typeof L !== 'undefined' && L.DomEvent && L.DomEvent.disableScrollPropagation) {
@@ -3578,6 +3603,9 @@
             );
             layer.on('click', function (e) {
                 if (e.originalEvent) L.DomEvent.stop(e.originalEvent);
+                if (APP_MODE === 'spatial' && window.__spatial && window.__spatial.onFeatureClick) {
+                    if (window.__spatial.onFeatureClick(f, (f.properties && f.properties.name) || '')) return;
+                }
                 if (markMode || measure.mode || cfEditing) return;
                 cfHitTs = Date.now();
                 // v122：Shift 点击 = 追加/取消该点（多选），普通点击 = 单选并打开详情卡
@@ -3727,13 +3755,20 @@
         var t = e.target;
         if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
         if (e.key === 'Escape') {
+            if (APP_MODE === 'spatial' && window.__spatial && window.__spatial.isInteracting && window.__spatial.isInteracting()) {
+                window.__spatial.stopInteraction();
+                toast('已退出空间分析绘制/选点');
+                return;
+            }
             var legP = document.getElementById('legend-panel');
             if (legP && !legP.hidden) { legP.hidden = true; return; }
             var recP = document.getElementById('records-panel');
+            var spP = document.getElementById('spatial-panel');
             if ((expPanel && expPanel.classList.contains('open')) ||
                 (settingsPanel && settingsPanel.classList.contains('open')) ||
                 (basemapPanel && basemapPanel.classList.contains('open')) ||
                 (markPanel && markPanel.classList.contains('open')) ||
+                (spP && !spP.hidden) ||
                 (recP && !recP.hidden)) {
                 closeFloatingPanels();
                 return;
@@ -3812,6 +3847,7 @@
         try {
             if (next !== 'measure' && (measure.mode || measure.pts.length || (measure.dots && measure.dots.length))) clearMeasure();
             if (next !== 'mark' && (markMode || markPts.length || markLayer || markLine)) exitMark();
+            if (next !== 'spatial' && window.__spatial && window.__spatial.stopInteraction) window.__spatial.stopInteraction();
             if (next !== 'edit' && cfEditing) stopCfEdit();   // 顶点编辑与任何其他模式都不共存（含 move）
             if (next !== 'select' && next !== 'edit' && next !== 'move' && cfSelId !== null) clearCfSel();
             // 面板也归模式管：非 mark 模式一律收起自建要素面板，避免它和详情卡/测量卡叠在一起
@@ -4698,7 +4734,7 @@
     // 空点地图 → 取消选中（多选与单选一起清）
     map.on('click', function (e) {
         if (uiHit(e)) return;
-        if (markMode || measure.mode || cfEditing) return;
+        if (markMode || measure.mode || cfEditing || APP_MODE === 'spatial') return;
         if (Date.now() - cfHitTs < 90) return;   // v114：这一下点中的是自建要素，不是空白
         // v122：Shift 点空白 / 点到内置图层时保留已经攒起来的多选，否则一次误点就全清
         if (e.originalEvent && e.originalEvent.shiftKey) return;
@@ -4815,8 +4851,15 @@
             focusUidVal: null,
             anchorIdx: -1,
             focusIdx: -1,
-            scrollRaf: 0
+            scrollRaf: 0,
+            distMap: null
         };
+
+        function formatAttrDist(m) {
+            if (typeof m !== 'number' || !isFinite(m)) return '-';
+            if (m < 1000) return Math.round(m) + ' m';
+            return (m / 1000).toFixed(2) + ' km';
+        }
 
         function normCanon(s) {
             var v = String(s || '').trim().toLowerCase();
@@ -5043,7 +5086,17 @@
         }
 
         function activeCols() {
-            return ATTR_COLS.filter(function (c) { return !!state.visibleCols[c.key]; });
+            var cols = ATTR_COLS.filter(function (c) { return !!state.visibleCols[c.key]; });
+            if (state.distMap) {
+                var nameIdx = -1;
+                for (var i = 0; i < cols.length; i++) {
+                    if (cols[i].key === 'name') { nameIdx = i; break; }
+                }
+                var distCol = { key: 'distance', label: '距离' };
+                if (nameIdx >= 0) cols.splice(nameIdx + 1, 0, distCol);
+                else cols.unshift(distCol);
+            }
+            return cols;
         }
 
         function renderColsPop() {
@@ -5117,7 +5170,16 @@
         function syncCurrentData() {
             var rows = collectRows(state.source);
             var mapById = {};
-            rows.forEach(function (r) { mapById[r.uid] = r; });
+            rows.forEach(function (r) {
+                if (state.distMap && typeof state.distMap[r.uid] === 'number' && isFinite(state.distMap[r.uid])) {
+                    r._dist = state.distMap[r.uid];
+                    r.distance = formatAttrDist(r._dist);
+                } else {
+                    r._dist = null;
+                    r.distance = '-';
+                }
+                mapById[r.uid] = r;
+            });
             state.currentRows = rows;
             state.rowMap = mapById;
             Object.keys(state.selectedMap).forEach(function (uid) {
@@ -5134,6 +5196,9 @@
                 var v = r[c.key] || '-';
                 if (c.key === 'category') {
                     return '<td><span class="attr-kind-pill"><span class="attr-kind-dot" style="background:' + esc(r.color) + '"></span>' + esc(v) + '</span></td>';
+                }
+                if (c.key === 'distance') {
+                    return '<td class="attr-dist-cell" title="' + esc(v) + '">' + esc(v) + '</td>';
                 }
                 return '<td title="' + esc(v) + '">' + esc(v) + '</td>';
             }).join('');
@@ -5182,6 +5247,12 @@
                 var sc = state.sortCol;
                 var dir = state.sortDir === 'desc' ? -1 : 1;
                 shown.sort(function (a, b) {
+                    if (sc === 'distance') {
+                        var da = (typeof a._dist === 'number' && isFinite(a._dist)) ? a._dist : Infinity;
+                        var db = (typeof b._dist === 'number' && isFinite(b._dist)) ? b._dist : Infinity;
+                        if (da !== db) return (da - db) * dir;
+                        return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN');
+                    }
                     return String(a[sc] || '').localeCompare(String(b[sc] || ''), 'zh-CN', { numeric: true }) * dir;
                 });
             }
@@ -5309,6 +5380,10 @@
                 if (fieldSet.address) props.address = r.address === '-' ? '' : r.address;
                 if (fieldSet.remark) props.remark = r.remark === '-' ? '' : r.remark;
                 if (fieldSet.source) props.source = r.source;
+                if (state.distMap && typeof r._dist === 'number' && isFinite(r._dist)) {
+                    props.distance_m = Math.round(r._dist);
+                    props.distance_text = r.distance;
+                }
                 feats.push({
                     type: 'Feature',
                     id: r.feat.id || r.uid,
@@ -5341,7 +5416,10 @@
             var crs = opts.crs === 'WGS-84' ? 'WGS-84' : 'GCJ-02';
             var colMap = {};
             ATTR_COLS.forEach(function (c) { colMap[c.key] = c.label; });
-            var lines = [fields.map(function (k) { return csvCell(colMap[k] || k); }).concat(['lng', 'lat']).join(',')];
+            var hasDist = !!state.distMap;
+            var headerCols = fields.map(function (k) { return csvCell(colMap[k] || k); });
+            if (hasDist) headerCols.push(csvCell('距离(m)'));
+            var lines = [headerCols.concat(['lng', 'lat']).join(',')];
             state.currentRows.forEach(function (r) {
                 if (!state.selectedMap[r.uid] || !r.feat) return;
                 var pts = cfCoordList(r.feat);
@@ -5349,8 +5427,9 @@
                 var vals = fields.map(function (k) {
                     var v = r[k];
                     return csvCell(v === '-' ? '' : v);
-                }).concat([pt[0], pt[1]]);
-                lines.push(vals.join(','));
+                });
+                if (hasDist) vals.push(csvCell(typeof r._dist === 'number' && isFinite(r._dist) ? Math.round(r._dist) : ''));
+                lines.push(vals.concat([pt[0], pt[1]]).join(','));
             });
             return '\uFEFF' + lines.join('\r\n');
         }
@@ -5595,10 +5674,11 @@
                     syncCurrentData();
                     renderHighlight();
                 }
-                return;
+            } else {
+                renderTable();
+                state.dirty = false;
             }
-            renderTable();
-            state.dirty = false;
+            try { if (window.__spatial && window.__spatial.onDataChange) window.__spatial.onDataChange(); } catch (e) { }
         }
 
         function syncTheme() {
@@ -5905,17 +5985,94 @@
             document.addEventListener('pointercancel', endDragH, true);
         }
 
+        function applySpatialSelection(sourceKey, uidList, distMap, autoOpen) {
+            if (sourceKey) state.source = sourceKey;
+            buildSourceOptions();
+            state.distMap = distMap || null;
+            state.selectedMap = {};
+            (uidList || []).forEach(function (u) { state.selectedMap[u] = true; });
+            state.onlySelected = (uidList && uidList.length > 0);
+            state.focusUidVal = null;
+            state.anchorIdx = -1;
+            state.focusIdx = -1;
+            if (state.distMap) {
+                state.sortCol = 'distance';
+                state.sortDir = 'asc';
+            } else if (state.sortCol === 'distance') {
+                state.sortCol = null;
+                state.sortDir = null;
+            }
+            if (autoOpen && panel.hidden) {
+                state.minimized = false;
+                panel.classList.remove('minimized');
+                if (minBtn) { minBtn.textContent = '▾'; minBtn.title = '折叠 / 展开属性表'; }
+                panel.hidden = false;
+                document.body.classList.add('attr-open');
+                updateHeightVar();
+                renderConds();
+                renderColsPop();
+                if (expPop) expPop.hidden = true;
+                state.dirty = false;
+                if (typeof closeDrawer === 'function') closeDrawer();
+                setTimeout(function () { try { map.invalidateSize(); } catch (e) { } }, 180);
+            }
+            if (tableWrap) tableWrap.scrollTop = 0;
+            renderTable();
+            return Object.keys(state.selectedMap).length;
+        }
+        function clearSpatialDist() {
+            state.distMap = null;
+            if (state.sortCol === 'distance') {
+                state.sortCol = null;
+                state.sortDir = null;
+            }
+            state.selectedMap = {};
+            state.onlySelected = false;
+            state.focusUidVal = null;
+            state.anchorIdx = -1;
+            state.focusIdx = -1;
+            renderTable();
+        }
+        function getRowsForSource(sourceKey) {
+            return collectRows(sourceKey || 'public').filter(isRowVisible);
+        }
+        function getSelectedCoords() {
+            var out = [];
+            Object.keys(state.selectedMap).forEach(function (uid) {
+                var r = state.rowMap[uid];
+                if (!r || !r.feat) return;
+                var pts = cfCoordList(r.feat);
+                if (!pts.length) return;
+                out.push({ coord: [pts[0][0], pts[0][1]], name: r.name });
+            });
+            return out;
+        }
+        function focusAndLocate(uid) {
+            if (!uid) return false;
+            if (!state.rowMap[uid]) syncCurrentData();
+            if (!state.rowMap[uid]) return false;
+            state.focusUidVal = uid;
+            if (!panel.hidden && !state.minimized) focusUid(uid);
+            locateFeatureForUid(uid);
+            return true;
+        }
+
         window.__attrTable = {
             open: openPanel,
             close: closePanel,
             syncLive: syncLive,
             syncTheme: syncTheme,
             focusUid: focusUid,
+            focusAndLocate: focusAndLocate,
             selectAllView: selectAllView,
             openExportPop: openExportPop,
             zoomToSelected: zoomToSelected,
             buildSelectedGeoJSON: buildSelectedGeoJSON,
             buildSelectedCSV: buildSelectedCSV,
+            applySpatialSelection: applySpatialSelection,
+            clearSpatialDist: clearSpatialDist,
+            getRowsForSource: getRowsForSource,
+            getSelectedCoords: getSelectedCoords,
             setSource: function (s) { state.source = s || 'public'; syncLive(); },
             query: function (conds) {
                 if (Array.isArray(conds) && conds.length) {
@@ -5935,6 +6092,7 @@
                     height: state.height,
                     sortCol: state.sortCol,
                     sortDir: state.sortDir,
+                    hasDistCol: !!state.distMap,
                     visibleCols: activeCols().map(function (c) { return c.key; }),
                     totalRows: state.currentRows.length,
                     filteredRows: state.viewRows.length,
@@ -5944,6 +6102,705 @@
                     highlightCount: attrHighlightLayer.getLayers().length,
                     onlySelected: state.onlySelected,
                     dirty: state.dirty
+                };
+            }
+        };
+    })();
+
+    // ---------------- 13.12 v136：空间分析（按位置选择 + 缓冲区与周边查询 + 挑战 1~3） ----------------
+    (function initSpatialAnalysis() {
+        var panel = document.getElementById('spatial-panel');
+        var foldBtn = document.getElementById('spatial-fold');
+        var closeBtn = document.getElementById('spatial-close');
+        var btnFabLoc = document.getElementById('btn-spatial-loc');
+        var btnFabBuf = document.getElementById('btn-spatial-buf');
+        var tabBtns = panel ? Array.prototype.slice.call(panel.querySelectorAll('.sp-tab')) : [];
+        var paneLoc = document.getElementById('sp-pane-loc');
+        var paneBuf = document.getElementById('sp-pane-buf');
+        var locTargetSel = document.getElementById('sp-loc-target');
+        var btnDrawRect = document.getElementById('sp-draw-rect');
+        var btnDrawCircle = document.getElementById('sp-draw-circle');
+        var btnDrawPoly = document.getElementById('sp-draw-poly');
+        var polyOps = document.getElementById('sp-poly-ops');
+        var btnPolyUndo = document.getElementById('sp-poly-undo');
+        var btnPolyDone = document.getElementById('sp-poly-done');
+        var btnPolyCancel = document.getElementById('sp-poly-cancel');
+        var locHint = document.getElementById('sp-loc-hint');
+        var bufTargetSel = document.getElementById('sp-buf-target');
+        var bufRadiusInput = document.getElementById('sp-buf-radius');
+        var bufUnitSel = document.getElementById('sp-buf-unit');
+        var presetBtns = panel ? Array.prototype.slice.call(panel.querySelectorAll('[data-buf-preset]')) : [];
+        var btnBufPick = document.getElementById('sp-buf-pick');
+        var chkBufMulti = document.getElementById('sp-buf-multi');
+        var btnBufFromSel = document.getElementById('sp-buf-from-sel');
+        var bufHint = document.getElementById('sp-buf-hint');
+        var statsCard = document.getElementById('sp-stats-card');
+        var btnOpenAttr = document.getElementById('sp-open-attr');
+        var btnClear = document.getElementById('sp-clear');
+        if (!panel || !locTargetSel || !bufTargetSel) return;
+
+        // 独立临时分析图层（严禁写入 localStorage / customFeatures / 全局导出）
+        var spatialLayer = L.layerGroup().addTo(map);
+        var draftLayer = L.layerGroup().addTo(map);
+
+        var sp = {
+            tab: 'loc',          // 'loc' | 'buf'
+            folded: false,
+            interact: null,      // null | 'rect' | 'circle' | 'polygon' | 'buf-pick'
+            dragging: false,
+            dragStartGcj: null,
+            polyPts: [],         // GCJ-02 [[lng, lat], ...]
+            activeAnalysis: null, // { type:'rect'|'circle'|'polygon'|'buffer', ... }
+            lastResult: null,     // { target, count, distMap, nearest, farthest, radiusMeters }
+            recomputing: false
+        };
+
+        function formatDist(m) {
+            if (typeof m !== 'number' || !isFinite(m)) return '-';
+            if (m < 1000) return Math.round(m) + ' m';
+            return (m / 1000).toFixed(2) + ' km';
+        }
+        function distGcj(c1, c2) {
+            return L.latLng(c1[1], c1[0]).distanceTo(L.latLng(c2[1], c2[0]));
+        }
+        function spatialPalette() {
+            var cls = document.body.classList;
+            if (cls.contains('theme-paper')) {
+                return { stroke: '#8c3b1e', fill: '#a64d2b', fillOp: 0.14, centerFill: '#8c3b1e', centerStroke: '#faf7ef' };
+            }
+            if (cls.contains('theme-night')) {
+                return { stroke: '#818cf8', fill: '#6366f1', fillOp: 0.22, centerFill: '#fbbf24', centerStroke: '#0f172a' };
+            }
+            var acc = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#b5495b';
+            return { stroke: acc, fill: acc, fillOp: 0.16, centerFill: acc, centerStroke: '#ffffff' };
+        }
+
+        // ---- 精准几何空间判定 ----
+        function pointInRect(pt, b) {
+            return pt[0] >= b.minLng && pt[0] <= b.maxLng && pt[1] >= b.minLat && pt[1] <= b.maxLat;
+        }
+        function pointInCircle(pt, center, radiusMeters) {
+            return distGcj(pt, center) <= radiusMeters;
+        }
+        function pointToSegDistMeters(pt, a, b) {
+            var px = pt[0], py = pt[1], ax = a[0], ay = a[1], bx = b[0], by = b[1];
+            var dx = bx - ax, dy = by - ay;
+            var len2 = dx * dx + dy * dy;
+            if (len2 <= 1e-18) return distGcj(pt, a);
+            var t = ((px - ax) * dx + (py - ay) * dy) / len2;
+            t = Math.max(0, Math.min(1, t));
+            return distGcj(pt, [ax + t * dx, ay + t * dy]);
+        }
+        // 射线法 + 边界容差（杜绝凹多边形外包盒误选）
+        function pointInPolygon(pt, ring) {
+            if (!ring || ring.length < 3) return false;
+            var x = pt[0], y = pt[1];
+            var inside = false;
+            for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                var xi = ring[i][0], yi = ring[i][1];
+                var xj = ring[j][0], yj = ring[j][1];
+                if (pointToSegDistMeters(pt, ring[i], ring[j]) <= 1.5) return true;
+                var intersect = ((yi > y) !== (yj > y)) &&
+                    (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-18) + xi);
+                if (intersect) inside = !inside;
+            }
+            return inside;
+        }
+        function featCoords(feat) {
+            return cfCoordList(feat);
+        }
+        function featMinDistToCenters(feat, centers) {
+            var pts = featCoords(feat);
+            if (!pts.length || !centers.length) return Infinity;
+            var best = Infinity;
+            for (var i = 0; i < pts.length; i++) {
+                for (var j = 0; j < centers.length; j++) {
+                    var d = distGcj(pts[i], centers[j].coord);
+                    if (d < best) best = d;
+                }
+            }
+            return best;
+        }
+
+        function buildTargetOptions() {
+            var alive = builtinAliveKeys();
+            var opts = [{ val: 'public', label: '公共设施总表（全部点）' }];
+            alive.forEach(function (k) {
+                var cnt = (layerState[k].data || []).length;
+                opts.push({ val: 'builtin:' + k, label: (LAYER_CONFIG[k] ? LAYER_CONFIG[k].name : k) + '（' + cnt + '）' });
+            });
+            if (customFeatures.length) {
+                opts.push({ val: 'cf_all', label: '我的图层 · 全部（' + customFeatures.length + '）' });
+            }
+            [locTargetSel, bufTargetSel].forEach(function (sel, idx) {
+                var prev = sel.value || (idx === 1 ? 'builtin:hospital' : 'public');
+                var hasPrev = opts.some(function (o) { return o.val === prev; });
+                var cur = hasPrev ? prev : 'public';
+                sel.innerHTML = opts.map(function (o) {
+                    return '<option value="' + esc(o.val) + '"' + (o.val === cur ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+                }).join('');
+            });
+        }
+
+        function getRadiusMeters() {
+            var v = parseFloat(bufRadiusInput ? bufRadiusInput.value : '500');
+            if (!isFinite(v) || v <= 0) v = 500;
+            var u = bufUnitSel ? bufUnitSel.value : 'm';
+            return u === 'km' ? v * 1000 : v;
+        }
+        function syncPresetActive() {
+            var rm = Math.round(getRadiusMeters());
+            presetBtns.forEach(function (b) {
+                var pv = Number(b.getAttribute('data-buf-preset'));
+                var hit = (pv === rm);
+                b.classList.toggle('active', hit);
+                b.classList.toggle('on', hit);
+            });
+        }
+        function setRadiusMeters(meters) {
+            if (!bufRadiusInput || !bufUnitSel) return;
+            if (meters >= 1000 && meters % 1000 === 0) {
+                bufUnitSel.value = 'km';
+                bufRadiusInput.value = String(meters / 1000);
+            } else {
+                bufUnitSel.value = 'm';
+                bufRadiusInput.value = String(Math.round(meters));
+            }
+            syncPresetActive();
+        }
+
+        function updateModeButtons() {
+            if (btnDrawRect) btnDrawRect.classList.toggle('active', sp.interact === 'rect');
+            if (btnDrawCircle) btnDrawCircle.classList.toggle('active', sp.interact === 'circle');
+            if (btnDrawPoly) btnDrawPoly.classList.toggle('active', sp.interact === 'polygon');
+            if (btnBufPick) btnBufPick.classList.toggle('active', sp.interact === 'buf-pick');
+            if (polyOps) polyOps.hidden = (sp.interact !== 'polygon');
+            if (btnFabLoc) btnFabLoc.classList.toggle('active', !panel.hidden && sp.tab === 'loc');
+            if (btnFabBuf) btnFabBuf.classList.toggle('active', !panel.hidden && sp.tab === 'buf');
+            document.body.classList.toggle('spatial-cursor', !!sp.interact);
+        }
+
+        function setTab(tab) {
+            sp.tab = (tab === 'buf') ? 'buf' : 'loc';
+            tabBtns.forEach(function (b) {
+                b.classList.toggle('active', b.getAttribute('data-sp-tab') === sp.tab);
+            });
+            if (paneLoc) paneLoc.hidden = (sp.tab !== 'loc');
+            if (paneBuf) paneBuf.hidden = (sp.tab !== 'buf');
+            updateModeButtons();
+        }
+
+        function renderStats() {
+            if (!statsCard) return;
+            var res = sp.lastResult;
+            if (!res) {
+                statsCard.hidden = true;
+                statsCard.innerHTML = '';
+                return;
+            }
+            var html = '';
+            if (res.mode === 'buffer') {
+                html += '<div class="sp-stat-row"><span>缓冲半径</span><strong>' + esc(formatDist(res.radiusMeters)) +
+                    (res.centerCount > 1 ? (' × ' + res.centerCount + ' 中心') : '') + '</strong></div>';
+                html += '<div class="sp-stat-row"><span>范围内命中</span><strong>' + res.count + ' 个设施</strong></div>';
+                if (res.nearest) {
+                    html += '<div class="sp-stat-row"><span>最近设施</span><button type="button" class="sp-near-link" data-sp-uid="' +
+                        esc(res.nearest.uid) + '" title="点击定位到地图">' + esc(res.nearest.name) + '（' + esc(formatDist(res.nearest.dist)) + '）</button></div>';
+                }
+                if (res.farthest && res.count > 1) {
+                    html += '<div class="sp-stat-row"><span>最远设施</span><strong>' + esc(res.farthest.name) + '（' + esc(formatDist(res.farthest.dist)) + '）</strong></div>';
+                }
+            } else {
+                var modeLabel = res.mode === 'rect' ? '矩形框选' : (res.mode === 'circle' ? '圆形框选' : '多边形框选');
+                html += '<div class="sp-stat-row"><span>选择方式</span><strong>' + modeLabel + '</strong></div>';
+                if (res.mode === 'circle' && isFinite(res.radiusMeters)) {
+                    html += '<div class="sp-stat-row"><span>选区半径</span><strong>' + esc(formatDist(res.radiusMeters)) + '</strong></div>';
+                }
+                html += '<div class="sp-stat-row"><span>命中要素</span><strong>' + res.count + ' 个</strong></div>';
+            }
+            statsCard.innerHTML = html;
+            statsCard.hidden = false;
+        }
+
+        function renderActiveGraphics() {
+            spatialLayer.clearLayers();
+            var act = sp.activeAnalysis;
+            if (!act) return;
+            var pal = spatialPalette();
+            if (act.type === 'rect') {
+                var sw = toMapCoord([act.bounds.minLng, act.bounds.minLat]);
+                var ne = toMapCoord([act.bounds.maxLng, act.bounds.maxLat]);
+                L.rectangle([sw, ne], {
+                    color: pal.stroke, weight: 2.2, dashArray: '6 4',
+                    fillColor: pal.fill, fillOpacity: pal.fillOp, interactive: false
+                }).addTo(spatialLayer);
+            } else if (act.type === 'circle') {
+                var cLL = toMapCoord(act.center);
+                L.circle(cLL, {
+                    radius: act.radiusMeters,
+                    color: pal.stroke, weight: 2.2, dashArray: '6 4',
+                    fillColor: pal.fill, fillOpacity: pal.fillOp, interactive: false
+                }).addTo(spatialLayer);
+                L.circleMarker(cLL, {
+                    radius: 5, color: pal.centerStroke, weight: 2,
+                    fillColor: pal.centerFill, fillOpacity: 1, interactive: false
+                }).addTo(spatialLayer);
+            } else if (act.type === 'polygon') {
+                var ringLL = act.ring.map(toMapCoord);
+                L.polygon(ringLL, {
+                    color: pal.stroke, weight: 2.2, dashArray: '6 4',
+                    fillColor: pal.fill, fillOpacity: pal.fillOp, interactive: false
+                }).addTo(spatialLayer);
+            } else if (act.type === 'buffer') {
+                act.centers.forEach(function (cObj) {
+                    var cLL = toMapCoord(cObj.coord);
+                    L.circle(cLL, {
+                        radius: act.radiusMeters,
+                        color: pal.stroke, weight: 2.4,
+                        fillColor: pal.fill, fillOpacity: pal.fillOp, interactive: false
+                    }).addTo(spatialLayer);
+                    var mk = L.circleMarker(cLL, {
+                        radius: 6.5, color: pal.centerStroke, weight: 2.4,
+                        fillColor: pal.centerFill, fillOpacity: 1, interactive: false
+                    }).addTo(spatialLayer);
+                    if (cObj.name) {
+                        mk.bindTooltip('缓冲中心：' + cObj.name, { direction: 'top', offset: [0, -8] });
+                    }
+                });
+            }
+        }
+
+        function evaluateActive(autoOpen, silent) {
+            var act = sp.activeAnalysis;
+            if (!act || !window.__attrTable || !window.__attrTable.getRowsForSource) return null;
+            if (sp.recomputing) return null;
+            sp.recomputing = true;
+            try {
+                renderActiveGraphics();
+                var target = act.target || (act.type === 'buffer' ? bufTargetSel.value : locTargetSel.value) || 'public';
+                var rows = window.__attrTable.getRowsForSource(target);
+                var hitUids = [];
+                var distMap = null;
+                var hitItems = [];
+
+                if (act.type === 'rect') {
+                    rows.forEach(function (r) {
+                        var pts = featCoords(r.feat);
+                        if (pts.some(function (pt) { return pointInRect(pt, act.bounds); })) hitUids.push(r.uid);
+                    });
+                    sp.lastResult = { mode: 'rect', target: target, count: hitUids.length };
+                } else if (act.type === 'circle') {
+                    rows.forEach(function (r) {
+                        var pts = featCoords(r.feat);
+                        if (pts.some(function (pt) { return pointInCircle(pt, act.center, act.radiusMeters); })) hitUids.push(r.uid);
+                    });
+                    sp.lastResult = { mode: 'circle', target: target, count: hitUids.length, radiusMeters: act.radiusMeters };
+                } else if (act.type === 'polygon') {
+                    rows.forEach(function (r) {
+                        var pts = featCoords(r.feat);
+                        if (pts.some(function (pt) { return pointInPolygon(pt, act.ring); })) hitUids.push(r.uid);
+                    });
+                    sp.lastResult = { mode: 'polygon', target: target, count: hitUids.length };
+                } else if (act.type === 'buffer') {
+                    distMap = {};
+                    rows.forEach(function (r) {
+                        var d = featMinDistToCenters(r.feat, act.centers);
+                        if (d <= act.radiusMeters) {
+                            hitUids.push(r.uid);
+                            distMap[r.uid] = d;
+                            hitItems.push({ uid: r.uid, name: r.name, dist: d });
+                        }
+                    });
+                    hitItems.sort(function (a, b) { return a.dist - b.dist; });
+                    sp.lastResult = {
+                        mode: 'buffer',
+                        target: target,
+                        count: hitUids.length,
+                        radiusMeters: act.radiusMeters,
+                        centerCount: act.centers.length,
+                        nearest: hitItems.length ? hitItems[0] : null,
+                        farthest: hitItems.length ? hitItems[hitItems.length - 1] : null,
+                        items: hitItems
+                    };
+                }
+
+                window.__attrTable.applySpatialSelection(target, hitUids, distMap, !!autoOpen);
+                renderStats();
+                if (!silent) {
+                    if (act.type === 'buffer') {
+                        toast(hitUids.length
+                            ? ('缓冲区（' + formatDist(act.radiusMeters) + '）命中 ' + hitUids.length + ' 个设施，已按距离升序排列')
+                            : ('缓冲区（' + formatDist(act.radiusMeters) + '）内暂无匹配设施'), !hitUids.length);
+                    } else {
+                        toast(hitUids.length
+                            ? ('按位置选中 ' + hitUids.length + ' 个要素，已同步属性表')
+                            : '当前选区内暂无可见要素', !hitUids.length);
+                    }
+                }
+                return sp.lastResult;
+            } finally {
+                sp.recomputing = false;
+            }
+        }
+
+        function stopInteraction() {
+            sp.interact = null;
+            sp.dragging = false;
+            sp.dragStartGcj = null;
+            sp.polyPts = [];
+            draftLayer.clearLayers();
+            try { map.dragging.enable(); } catch (e) { }
+            if (APP_MODE === 'spatial') APP_MODE = 'idle';
+            updateModeButtons();
+            if (locHint) locHint.textContent = '选择一种绘制方式后在地图上圈选范围';
+            if (bufHint) bufHint.textContent = '点击地图任意位置（或已有设施点）作为中心';
+        }
+
+        function startInteraction(mode) {
+            if (sp.interact === mode) {
+                stopInteraction();
+                return;
+            }
+            stopInteraction();
+            setAppMode('spatial');
+            sp.interact = mode;
+            if (mode === 'rect' || mode === 'circle') {
+                try { map.dragging.disable(); } catch (e) { }
+                if (locHint) locHint.textContent = mode === 'rect' ? '在地图上按住左键拖拽绘制矩形选区' : '在地图上按住左键从圆心向外拖拽圆形选区';
+            } else if (mode === 'polygon') {
+                sp.polyPts = [];
+                if (locHint) locHint.textContent = '在地图上依次单击添加顶点（≥3 点），双击或点「完成多边形」闭合';
+            } else if (mode === 'buf-pick') {
+                if (bufHint) bufHint.textContent = chkBufMulti && chkBufMulti.checked
+                    ? '多中心模式：连续点击地图或已有设施点叠加缓冲区'
+                    : '点击地图任意位置或已有设施点生成缓冲区';
+            }
+            updateModeButtons();
+        }
+
+        function redrawPolyDraft(hoverGcj) {
+            draftLayer.clearLayers();
+            var pts = sp.polyPts.slice();
+            if (hoverGcj) pts.push(hoverGcj);
+            if (!pts.length) return;
+            var pal = spatialPalette();
+            var lls = pts.map(toMapCoord);
+            if (lls.length >= 3) {
+                L.polygon(lls, { color: pal.stroke, weight: 2, dashArray: '5 4', fillColor: pal.fill, fillOpacity: pal.fillOp * 0.85, interactive: false }).addTo(draftLayer);
+            } else if (lls.length >= 2) {
+                L.polyline(lls, { color: pal.stroke, weight: 2, dashArray: '5 4', interactive: false }).addTo(draftLayer);
+            }
+            sp.polyPts.forEach(function (c) {
+                L.circleMarker(toMapCoord(c), { radius: 4, color: '#fff', weight: 1.5, fillColor: pal.stroke, fillOpacity: 1, interactive: false }).addTo(draftLayer);
+            });
+        }
+
+        function finishPolygon() {
+            if (sp.interact !== 'polygon') return;
+            if (sp.polyPts.length < 3) {
+                toast('多边形至少需要 3 个顶点', true);
+                return;
+            }
+            var ring = sp.polyPts.slice();
+            stopInteraction();
+            sp.activeAnalysis = { type: 'polygon', target: locTargetSel.value || 'public', ring: ring };
+            evaluateActive(true, false);
+        }
+
+        function applyBufferCenter(gcjCoord, name) {
+            var isMulti = !!(chkBufMulti && chkBufMulti.checked);
+            var centers = (isMulti && sp.activeAnalysis && sp.activeAnalysis.type === 'buffer')
+                ? sp.activeAnalysis.centers.slice()
+                : [];
+            centers.push({ coord: [gcjCoord[0], gcjCoord[1]], name: name || '' });
+            sp.activeAnalysis = {
+                type: 'buffer',
+                target: bufTargetSel.value || 'public',
+                radiusMeters: getRadiusMeters(),
+                centers: centers
+            };
+            if (!isMulti) stopInteraction();
+            evaluateActive(true, false);
+        }
+
+        // ---- 地图交互事件（矩形/圆拖拽、多边形点选、缓冲选点） ----
+        map.on('mousedown', function (e) {
+            if (uiHit(e)) return;
+            if (sp.interact !== 'rect' && sp.interact !== 'circle') return;
+            sp.dragging = true;
+            sp.dragStartGcj = fromMapLatLng(e.latlng);
+            draftLayer.clearLayers();
+        });
+        map.on('mousemove', function (e) {
+            if (!sp.interact) return;
+            var curGcj = fromMapLatLng(e.latlng);
+            if (sp.interact === 'polygon' && sp.polyPts.length) {
+                redrawPolyDraft(curGcj);
+                return;
+            }
+            if (!sp.dragging || !sp.dragStartGcj) return;
+            draftLayer.clearLayers();
+            var pal = spatialPalette();
+            if (sp.interact === 'rect') {
+                var sw = toMapCoord([Math.min(sp.dragStartGcj[0], curGcj[0]), Math.min(sp.dragStartGcj[1], curGcj[1])]);
+                var ne = toMapCoord([Math.max(sp.dragStartGcj[0], curGcj[0]), Math.max(sp.dragStartGcj[1], curGcj[1])]);
+                L.rectangle([sw, ne], { color: pal.stroke, weight: 2, dashArray: '5 4', fillColor: pal.fill, fillOpacity: pal.fillOp, interactive: false }).addTo(draftLayer);
+            } else if (sp.interact === 'circle') {
+                var r = distGcj(sp.dragStartGcj, curGcj);
+                var cLL = toMapCoord(sp.dragStartGcj);
+                var cir = L.circle(cLL, { radius: Math.max(r, 1), color: pal.stroke, weight: 2, dashArray: '5 4', fillColor: pal.fill, fillOpacity: pal.fillOp, interactive: false }).addTo(draftLayer);
+                cir.bindTooltip('半径 ' + formatDist(r), { permanent: true, direction: 'center' }).openTooltip();
+            }
+        });
+        map.on('mouseup', function (e) {
+            if (!sp.dragging || !sp.dragStartGcj) return;
+            var mode = sp.interact;
+            var startGcj = sp.dragStartGcj;
+            var endGcj = fromMapLatLng(e.latlng);
+            sp.dragging = false;
+            sp.dragStartGcj = null;
+            draftLayer.clearLayers();
+            if (mode === 'rect') {
+                var minLng = Math.min(startGcj[0], endGcj[0]);
+                var maxLng = Math.max(startGcj[0], endGcj[0]);
+                var minLat = Math.min(startGcj[1], endGcj[1]);
+                var maxLat = Math.max(startGcj[1], endGcj[1]);
+                if (distGcj([minLng, minLat], [maxLng, maxLat]) < 15) {
+                    toast('拖拽范围过小，请重新拉框', true);
+                    return;
+                }
+                stopInteraction();
+                sp.activeAnalysis = {
+                    type: 'rect',
+                    target: locTargetSel.value || 'public',
+                    bounds: { minLng: minLng, maxLng: maxLng, minLat: minLat, maxLat: maxLat }
+                };
+                evaluateActive(true, false);
+            } else if (mode === 'circle') {
+                var radius = distGcj(startGcj, endGcj);
+                if (radius < 15) {
+                    toast('圆半径过小，请向外拖拽', true);
+                    return;
+                }
+                stopInteraction();
+                sp.activeAnalysis = {
+                    type: 'circle',
+                    target: locTargetSel.value || 'public',
+                    center: startGcj,
+                    radiusMeters: radius
+                };
+                evaluateActive(true, false);
+            }
+        });
+        map.on('click', function (e) {
+            if (uiHit(e)) return;
+            if (!sp.interact) return;
+            if (sp.interact === 'polygon') {
+                if (e.originalEvent && e.originalEvent.detail > 1) return;
+                sp.polyPts.push(fromMapLatLng(e.latlng));
+                redrawPolyDraft(null);
+                if (locHint) locHint.textContent = '已添加 ' + sp.polyPts.length + ' 个顶点' + (sp.polyPts.length >= 3 ? '（双击或点「完成多边形」闭合）' : '');
+            } else if (sp.interact === 'buf-pick') {
+                applyBufferCenter(fromMapLatLng(e.latlng), '地图选点');
+            }
+        });
+        map.on('dblclick', function (e) {
+            if (uiHit(e)) return;
+            if (sp.interact === 'polygon') {
+                if (e.originalEvent) L.DomEvent.stop(e.originalEvent);
+                finishPolygon();
+            }
+        });
+
+        function openPanel(tab) {
+            buildTargetOptions();
+            closeFloatingPanels('spatial-panel');
+            panel.hidden = false;
+            panel.classList.add('open');
+            sp.folded = false;
+            panel.classList.remove('folded');
+            if (foldBtn) foldBtn.textContent = '▾';
+            setTab(tab || sp.tab);
+            syncPresetActive();
+            if (typeof closeDrawer === 'function') closeDrawer();
+            updateModeButtons();
+        }
+        function closePanel() {
+            stopInteraction();
+            panel.classList.remove('open');
+            panel.hidden = true;
+            updateModeButtons();
+        }
+        function clearAll(silent) {
+            stopInteraction();
+            spatialLayer.clearLayers();
+            sp.activeAnalysis = null;
+            sp.lastResult = null;
+            renderStats();
+            if (window.__attrTable && window.__attrTable.clearSpatialDist) {
+                window.__attrTable.clearSpatialDist();
+            }
+            if (!silent) toast('已清空空间分析图形与结果');
+        }
+
+        // ---- UI 事件绑定 ----
+        if (btnFabLoc) btnFabLoc.addEventListener('click', function () {
+            if (!panel.hidden && sp.tab === 'loc') closePanel();
+            else openPanel('loc');
+        });
+        if (btnFabBuf) btnFabBuf.addEventListener('click', function () {
+            if (!panel.hidden && sp.tab === 'buf') closePanel();
+            else openPanel('buf');
+        });
+        if (foldBtn) foldBtn.addEventListener('click', function () {
+            sp.folded = !sp.folded;
+            panel.classList.toggle('folded', sp.folded);
+            foldBtn.textContent = sp.folded ? '▸' : '▾';
+        });
+        if (closeBtn) closeBtn.addEventListener('click', closePanel);
+        tabBtns.forEach(function (b) {
+            b.addEventListener('click', function () {
+                stopInteraction();
+                setTab(b.getAttribute('data-sp-tab'));
+            });
+        });
+        if (btnDrawRect) btnDrawRect.addEventListener('click', function () { startInteraction('rect'); });
+        if (btnDrawCircle) btnDrawCircle.addEventListener('click', function () { startInteraction('circle'); });
+        if (btnDrawPoly) btnDrawPoly.addEventListener('click', function () { startInteraction('polygon'); });
+        if (btnPolyUndo) btnPolyUndo.addEventListener('click', function () {
+            if (sp.polyPts.length) {
+                sp.polyPts.pop();
+                redrawPolyDraft(null);
+            }
+        });
+        if (btnPolyDone) btnPolyDone.addEventListener('click', finishPolygon);
+        if (btnPolyCancel) btnPolyCancel.addEventListener('click', stopInteraction);
+        if (btnBufPick) btnBufPick.addEventListener('click', function () { startInteraction('buf-pick'); });
+        if (btnBufFromSel) btnBufFromSel.addEventListener('click', function () {
+            if (!window.__attrTable || !window.__attrTable.getSelectedCoords) return;
+            var coords = window.__attrTable.getSelectedCoords();
+            if (!coords.length) {
+                toast('属性表当前没有选中要素，请先选中或用「地图选点」', true);
+                return;
+            }
+            if (coords.length > 30) {
+                toast('选中要素过多（' + coords.length + '），已取前 30 个作为缓冲中心');
+                coords = coords.slice(0, 30);
+            }
+            stopInteraction();
+            sp.activeAnalysis = {
+                type: 'buffer',
+                target: bufTargetSel.value || 'public',
+                radiusMeters: getRadiusMeters(),
+                centers: coords
+            };
+            evaluateActive(true, false);
+        });
+
+        presetBtns.forEach(function (b) {
+            b.addEventListener('click', function () {
+                var pv = Number(b.getAttribute('data-buf-preset'));
+                if (!isFinite(pv) || pv <= 0) return;
+                setRadiusMeters(pv);
+                if (sp.activeAnalysis && sp.activeAnalysis.type === 'buffer') {
+                    sp.activeAnalysis.radiusMeters = pv;
+                    evaluateActive(false, false);
+                }
+            });
+        });
+        function onBufParamChange() {
+            syncPresetActive();
+            if (sp.activeAnalysis && sp.activeAnalysis.type === 'buffer') {
+                sp.activeAnalysis.radiusMeters = getRadiusMeters();
+                sp.activeAnalysis.target = bufTargetSel.value || 'public';
+                evaluateActive(false, true);
+            }
+        }
+        if (bufRadiusInput) bufRadiusInput.addEventListener('change', onBufParamChange);
+        if (bufUnitSel) bufUnitSel.addEventListener('change', onBufParamChange);
+        if (bufTargetSel) bufTargetSel.addEventListener('change', onBufParamChange);
+        if (locTargetSel) locTargetSel.addEventListener('change', function () {
+            if (sp.activeAnalysis && sp.activeAnalysis.type !== 'buffer') {
+                sp.activeAnalysis.target = locTargetSel.value || 'public';
+                evaluateActive(false, true);
+            }
+        });
+        if (statsCard) statsCard.addEventListener('click', function (e) {
+            var btn = e.target && e.target.closest ? e.target.closest('[data-sp-uid]') : null;
+            if (!btn) return;
+            var uid = btn.getAttribute('data-sp-uid');
+            if (uid && window.__attrTable && window.__attrTable.focusAndLocate) {
+                window.__attrTable.focusAndLocate(uid);
+            }
+        });
+        if (btnOpenAttr) btnOpenAttr.addEventListener('click', function () {
+            if (window.__attrTable && window.__attrTable.open) {
+                var target = (sp.activeAnalysis && sp.activeAnalysis.target) || (sp.tab === 'buf' ? bufTargetSel.value : locTargetSel.value) || 'public';
+                window.__attrTable.open(target);
+            }
+        });
+        if (btnClear) btnClear.addEventListener('click', function () { clearAll(false); });
+
+        window.__spatial = {
+            open: openPanel,
+            close: closePanel,
+            stopInteraction: stopInteraction,
+            clearAll: clearAll,
+            isInteracting: function () { return !!sp.interact; },
+            syncCrs: function () { renderActiveGraphics(); },
+            syncTheme: function () { renderActiveGraphics(); },
+            onDataChange: function () {
+                buildTargetOptions();
+                if (sp.activeAnalysis && !sp.recomputing) evaluateActive(false, true);
+            },
+            onFeatureClick: function (feat, name) {
+                if (sp.interact !== 'buf-pick') return false;
+                var pts = featCoords(feat);
+                if (!pts.length) return false;
+                applyBufferCenter(pts[0], name || '设施点');
+                return true;
+            },
+            // 供自动化验证与调试调用的编程接口
+            selectByRect: function (bounds, target, autoOpen) {
+                stopInteraction();
+                if (target) locTargetSel.value = target;
+                sp.activeAnalysis = { type: 'rect', target: target || locTargetSel.value || 'public', bounds: bounds };
+                return evaluateActive(autoOpen !== false, true);
+            },
+            selectByCircle: function (centerGcj, radiusMeters, target, autoOpen) {
+                stopInteraction();
+                if (target) locTargetSel.value = target;
+                sp.activeAnalysis = { type: 'circle', target: target || locTargetSel.value || 'public', center: centerGcj, radiusMeters: radiusMeters };
+                return evaluateActive(autoOpen !== false, true);
+            },
+            selectByPolygon: function (ringGcj, target, autoOpen) {
+                stopInteraction();
+                if (target) locTargetSel.value = target;
+                sp.activeAnalysis = { type: 'polygon', target: target || locTargetSel.value || 'public', ring: ringGcj };
+                return evaluateActive(autoOpen !== false, true);
+            },
+            runBufferAt: function (centerGcj, radiusMeters, target, name, autoOpen) {
+                stopInteraction();
+                if (target) bufTargetSel.value = target;
+                setRadiusMeters(radiusMeters);
+                sp.activeAnalysis = {
+                    type: 'buffer',
+                    target: target || bufTargetSel.value || 'public',
+                    radiusMeters: radiusMeters,
+                    centers: [{ coord: centerGcj, name: name || '缓冲中心' }]
+                };
+                return evaluateActive(autoOpen !== false, true);
+            },
+            getState: function () {
+                return {
+                    open: !panel.hidden,
+                    tab: sp.tab,
+                    folded: sp.folded,
+                    interact: sp.interact,
+                    layerCount: spatialLayer.getLayers().length,
+                    activeType: sp.activeAnalysis ? sp.activeAnalysis.type : null,
+                    radiusMeters: getRadiusMeters(),
+                    lastResult: sp.lastResult
                 };
             }
         };
