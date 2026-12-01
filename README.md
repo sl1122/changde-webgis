@@ -7,9 +7,9 @@
 | 作品 | 常德市城市公共服务 WebGIS 系统（WebGIS 开发课程作业） |
 | 作者 | 佘磊　学号 202412040132　班级 地信24101 |
 | 线上地址 | https://sl1122.github.io/changde-webgis/ |
-| 当前版本 | **v136**（代码基线 commit `569b71f`；第 16 节空间分析：按位置选择 + 缓冲区与周边查询 + 挑战 1~3 + 属性表距离列与自定义导出衔接） |
+| 当前版本 | **v137**（代码基线 commit `a11bb59`；第 17 节专题可视化：点聚合分级/Canvas 热力图/标注开关 + 三维度统计图表与地图/属性表双向联动 + 5 项超越优化） |
 | 仓库 | https://github.com/sl1122/changde-webgis.git ，分支 `main`；本地 commit + push 即上线 GitHub Pages |
-| 课程笔记（语雀，需登录） | 总笔记（作业任务与历次迭代语境）：https://www.yuque.com/u55073446/hwc5ho/lr0ut03vgnvtp0rr?singleDoc ；第 13 节：https://www.yuque.com/u55073446/hwc5ho/qgfom6puvqnkv7yq?singleDoc ；第 14 节：https://www.yuque.com/u55073446/hwc5ho/twgenhbxmce7adek ；第 15 节：https://www.yuque.com/u55073446/hwc5ho/ivwgnov43ddqnklg ；第 16 节：https://www.yuque.com/u55073446/hwc5ho/cex0v9wxgsa8dgqm?singleDoc |
+| 课程笔记（语雀，需登录） | 总笔记（作业任务与历次迭代语境）：https://www.yuque.com/u55073446/hwc5ho/lr0ut03vgnvtp0rr?singleDoc ；第 13 节：https://www.yuque.com/u55073446/hwc5ho/qgfom6puvqnkv7yq?singleDoc ；第 14 节：https://www.yuque.com/u55073446/hwc5ho/twgenhbxmce7adek ；第 15 节：https://www.yuque.com/u55073446/hwc5ho/ivwgnov43ddqnklg ；第 16 节：https://www.yuque.com/u55073446/hwc5ho/cex0v9wxgsa8dgqm?singleDoc ；第 17 节：https://www.yuque.com/u55073446/hwc5ho/az24ddgh4yduw0l4?singleDoc |
 | 技术栈 | 原生 HTML/CSS/JS 三文件，无构建、无框架；地图引擎 Leaflet 1.9.4 + leaflet.markercluster 1.5.3（jsDelivr CDN）；字体自托管 `fonts/` |
 
 ---
