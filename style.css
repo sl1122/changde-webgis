@@ -1538,6 +1538,7 @@ body.theme-night .measure-result {
 /* ===== Leaflet 全开源版适配（v39） ===== */
 /* 控件层级：toolbar 等自定义控件需高于 Leaflet 默认 panes（400）/controls（800） */
 #map .toolbar { z-index: 1200; }
+#map .toolbar.fab-open { z-index: 1320; }
 #map .zoom-ctrl { z-index: 1200; }
 #map .measure-result { z-index: 1300; }
 #map .map-toast { z-index: 1400; }
