@@ -4509,9 +4509,9 @@ body.theme-paper .attr-table tbody tr.attr-focus { box-shadow: inset 3px 0 0 var
     body.attr-open .cf-selbar { bottom: calc(var(--attr-h, 52vh) + 72px + env(safe-area-inset-bottom, 0px)); }
 }
 
-/* ================= v136：空间分析面板（按位置选择 + 缓冲区分析 + 挑战 1-3） ================= */
+/* ================= v136-v137：空间与专题分析面板（位置选择 + 缓冲区 + 专题可视化 + 统计图表） ================= */
 .spatial-panel {
-    width: 312px;
+    width: 336px;
     top: 64px;
     right: 76px;
     z-index: 1262;
@@ -4676,3 +4676,166 @@ body.theme-paper .sp-stat-v { color: var(--ink-0); }
         max-height: calc(100dvh - 140px);
     }
 }
+
+/* ================= v137：专题可视化（聚合分级/热力图/标注开关）+ 统计图表联动 ================= */
+.sp-tabs-4 { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.sp-tabs-4 .sp-tab { padding: 5px 4px; font-size: 11.5px; white-space: nowrap; }
+
+.sp-heat-cfg {
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 8px 10px; border-radius: 9px;
+    border: 1px solid rgba(148, 163, 184, .22);
+    background: color-mix(in srgb, var(--accent-soft, #f8fafc) 35%, rgba(255, 255, 255, .62));
+}
+.sp-heat-cfg[hidden] { display: none !important; }
+.sp-slider-row {
+    display: grid; grid-template-columns: 74px 1fr 40px; align-items: center; gap: 8px;
+    font-size: 11.5px; color: var(--text-2);
+}
+.sp-slider-row input[type="range"] { width: 100%; accent-color: var(--accent, var(--plum)); cursor: pointer; }
+.sp-slider-row strong { font-size: 11px; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.sp-heat-leg-wrap { display: flex; flex-direction: column; gap: 4px; padding-top: 2px; }
+.sp-heat-leg-labels {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10.5px; color: var(--text-2);
+}
+.sp-mini-link {
+    border: none; background: transparent; padding: 0;
+    color: var(--accent, var(--plum)); font-size: 11px; font-weight: 600;
+    cursor: pointer; text-decoration: underline;
+}
+.sp-heat-legend {
+    height: 8px; border-radius: 999px;
+    border: 1px solid rgba(15, 23, 42, .12);
+    background: linear-gradient(90deg, rgba(59, 130, 246, .25) 0%, #38bdf8 30%, #22c55e 52%, #facc15 76%, #ef4444 100%);
+}
+.sp-switch-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 7px 10px; border-radius: 9px;
+    border: 1px solid rgba(148, 163, 184, .22);
+    background: rgba(255, 255, 255, .55);
+}
+.sp-switch-title { font-size: 12px; font-weight: 600; color: var(--text); }
+.sp-switch-sub { font-size: 10.5px; color: var(--text-2); margin-top: 1px; }
+
+/* 挑战 1：聚合点 4 档分级视觉强化 */
+.mc-bubble.mc-tier-1 { filter: saturate(.95); }
+.mc-bubble.mc-tier-2 { box-shadow: 0 3px 10px rgba(15, 23, 42, .22), 0 0 0 3px rgba(255, 255, 255, .45); }
+.mc-bubble.mc-tier-3 { filter: saturate(1.18) brightness(.94); box-shadow: 0 4px 14px rgba(15, 23, 42, .28), 0 0 0 4px rgba(255, 255, 255, .55); font-weight: 700; }
+.mc-bubble.mc-tier-4 { filter: saturate(1.32) brightness(.86); box-shadow: 0 6px 18px rgba(15, 23, 42, .35), 0 0 0 5px rgba(255, 255, 255, .65); font-weight: 800; }
+.mc-bubble.mc-mixed { background: linear-gradient(135deg, #2563eb 0%, #9333ea 52%, #e11d48 100%); color: #fff; }
+.mc-bubble.mc-custom { background: #7c3aed; color: #fff; }
+
+/* 挑战 4：毫秒级无重绘地图标注总开关 */
+body.labels-off .leaflet-tooltip.road-tag,
+body.labels-off .leaflet-tooltip.cf-tag,
+body.labels-off .leaflet-tooltip.poi-tip { display: none !important; }
+
+/* 统计图表模块 */
+.sp-chart-source {
+    font-size: 11px; font-weight: 600; color: var(--accent, var(--plum));
+    padding: 5px 8px; border-radius: 7px;
+    background: color-mix(in srgb, var(--accent-soft, #fdf2f6) 55%, rgba(255, 255, 255, .7));
+    border: 1px solid color-mix(in srgb, var(--accent, var(--plum)) 20%, transparent);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sp-chart-bar { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+.sp-seg {
+    display: inline-flex; padding: 2px; border-radius: 7px;
+    background: rgba(148, 163, 184, .14); border: 1px solid rgba(148, 163, 184, .22);
+}
+.sp-seg-btn {
+    border: none; background: transparent; color: var(--text-2);
+    font-size: 11px; font-weight: 600; font-family: inherit;
+    padding: 3px 6px; border-radius: 5px; cursor: pointer; white-space: nowrap;
+}
+.sp-seg-btn.active { background: var(--accent, var(--plum)); color: #fff; }
+.sp-seg-btn:disabled { opacity: .42; cursor: not-allowed; }
+.sp-icon-mini {
+    border: 1px solid rgba(148, 163, 184, .32); background: rgba(255, 255, 255, .72);
+    color: var(--text-2); border-radius: 6px; padding: 3px 6px;
+    font-size: 10.5px; font-weight: 700; cursor: pointer; flex-shrink: 0;
+}
+.sp-icon-mini:hover { color: var(--accent, var(--plum)); border-color: var(--accent, var(--plum)); }
+.sp-chart-box {
+    width: 100%; height: 212px; border-radius: 9px;
+    border: 1px solid rgba(148, 163, 184, .2);
+    background: rgba(255, 255, 255, .58);
+    overflow: hidden; position: relative;
+}
+.sp-chart-selbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 6px 8px; border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--accent, var(--plum)) 35%, transparent);
+    background: color-mix(in srgb, var(--accent-soft, #fdf2f6) 65%, rgba(255, 255, 255, .82));
+}
+.sp-chart-selbar[hidden] { display: none !important; }
+.sp-chart-sel-text {
+    font-size: 11.5px; font-weight: 600; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sp-chart-sel-ops { display: inline-flex; gap: 4px; flex-shrink: 0; }
+.sp-chart-sel-ops .attr-chip { padding: 2px 7px; font-size: 11px; }
+.sp-chart-summary {
+    display: flex; flex-direction: column; gap: 4px;
+    max-height: 112px; overflow-y: auto; overscroll-behavior: contain;
+}
+.sp-sum-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 4px 7px; border-radius: 6px; cursor: pointer;
+    border: 1px solid transparent; background: rgba(255, 255, 255, .45);
+    font-size: 11.5px; transition: background-color .12s ease, border-color .12s ease;
+}
+.sp-sum-row:hover { background: rgba(255, 255, 255, .82); border-color: rgba(148, 163, 184, .28); }
+.sp-sum-row.active {
+    background: color-mix(in srgb, var(--accent-soft, #fdf2f6) 80%, #fff);
+    border-color: var(--accent, var(--plum));
+}
+.sp-sum-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.sp-sum-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.sp-sum-name { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-sum-val { color: var(--text-2); font-variant-numeric: tabular-nums; flex-shrink: 0; font-size: 11px; }
+
+/* 夜间覆盖 */
+body.theme-night .sp-heat-cfg,
+body.theme-night .sp-switch-row,
+body.theme-night .sp-chart-box { background: rgba(15, 22, 40, .82); border-color: #334155; }
+body.theme-night .sp-switch-title,
+body.theme-night .sp-slider-row strong,
+body.theme-night .sp-chart-sel-text,
+body.theme-night .sp-sum-name { color: #eef2ff; }
+body.theme-night .sp-switch-sub,
+body.theme-night .sp-slider-row,
+body.theme-night .sp-heat-leg-labels,
+body.theme-night .sp-sum-val { color: #94a3b8; }
+body.theme-night .sp-chart-source { background: rgba(49, 46, 129, .45); border-color: #4f46e5; color: #c7d2fe; }
+body.theme-night .sp-seg { background: #0f1628; border-color: #334155; }
+body.theme-night .sp-seg-btn { color: #94a3b8; }
+body.theme-night .sp-seg-btn.active { background: #6366f1; color: #fff; }
+body.theme-night .sp-icon-mini { background: #1e293b; border-color: #475569; color: #cbd5e1; }
+body.theme-night .sp-chart-selbar { background: rgba(49, 46, 129, .55); border-color: #6366f1; }
+body.theme-night .sp-sum-row { background: rgba(30, 41, 82, .52); }
+body.theme-night .sp-sum-row:hover { background: rgba(51, 65, 115, .75); }
+body.theme-night .sp-sum-row.active { background: rgba(79, 70, 229, .42); border-color: #818cf8; }
+body.theme-night .sp-mini-link { color: #a5b4fc; }
+
+/* 纸笺覆盖 */
+body.theme-paper .sp-heat-cfg,
+body.theme-paper .sp-switch-row,
+body.theme-paper .sp-chart-source,
+body.theme-paper .sp-seg,
+body.theme-paper .sp-seg-btn,
+body.theme-paper .sp-icon-mini,
+body.theme-paper .sp-chart-box,
+body.theme-paper .sp-chart-selbar,
+body.theme-paper .sp-sum-row { border-radius: 2px; }
+body.theme-paper .sp-heat-cfg,
+body.theme-paper .sp-switch-row,
+body.theme-paper .sp-chart-box,
+body.theme-paper .sp-sum-row { background: #fffdf8; border-color: var(--rule); }
+body.theme-paper .sp-chart-source,
+body.theme-paper .sp-chart-selbar { background: var(--paper-2); border-color: var(--rule); color: var(--ink-0); }
+body.theme-paper .sp-seg { background: var(--paper-2); border-color: var(--rule); }
+body.theme-paper .sp-seg-btn.active { background: var(--accent, #7d6a4f); color: #fff; }
+body.theme-paper .sp-icon-mini { background: #fffdf8; border-color: var(--rule); color: var(--ink-1); }
+body.theme-paper .sp-sum-row.active { background: var(--paper-2); border-color: var(--accent, #7d6a4f); }

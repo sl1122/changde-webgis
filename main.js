@@ -176,6 +176,7 @@
             try { if (typeof renderCustom === 'function') renderCustom(); } catch (e) { }
             try { if (window.__attrTable && window.__attrTable.syncLive) window.__attrTable.syncLive(); } catch (e) { }
             try { if (window.__spatial && window.__spatial.syncCrs) window.__spatial.syncCrs(); } catch (e) { }
+            try { if (window.__vizChart && window.__vizChart.syncCrs) window.__vizChart.syncCrs(); } catch (e) { }
             if (geoLastBest && typeof geoLastBest.lat === 'number' && typeof geoLastBest.lng === 'number')
                 renderLoc(L.latLng(geoLastBest.lat, geoLastBest.lng), geoLastBest.acc, geoLastBest.src || '', 'gps', false);
             if (typeof pointsLayer !== 'undefined' && pointsLayer &&
@@ -548,8 +549,10 @@
         return mk;
     }
 
+    var vizOverlayState = { mode: 'cluster', target: 'all' }; // v137：专题可视化三态（plain/cluster/heat）与目标类型
+
     function makeCluster(key) {
-        return L.markerClusterGroup({
+        var cg = L.markerClusterGroup({
             maxClusterRadius: 60,
             // v115 P0-b：分块灌入，勾选图层时不再一次性冻结主线程
             chunkedLoading: true,
@@ -561,15 +564,36 @@
             disableClusteringAtZoom: 18,
             iconCreateFunction: function (cluster) {
                 var n = cluster.getChildCount();
-                var size = n < 10 ? 32 : n < 40 ? 40 : 50;
-                var fs = n < 10 ? 12 : n < 40 ? 14 : 16;
+                // v137 挑战 1：4 档分级符号（<10 / 10-29 / 30-79 / >=80），数量越多直径越大、层次越深
+                var tier = n < 10 ? 1 : n < 30 ? 2 : n < 80 ? 3 : 4;
+                var size = tier === 1 ? 30 : tier === 2 ? 38 : tier === 3 ? 46 : 54;
+                var fs = tier === 1 ? 12 : tier === 2 ? 13 : tier === 3 ? 15 : 16;
                 return L.divIcon({
-                    html: '<div class="mc-bubble mc-' + key + '" style="width:' + size + 'px;height:' + size + 'px;line-height:' + size + 'px;font-size:' + fs + 'px">' + n + '</div>',
+                    html: '<div class="mc-bubble mc-' + key + ' mc-tier-' + tier + '" style="width:' + size + 'px;height:' + size + 'px;line-height:' + size + 'px;font-size:' + fs + 'px">' + n + '</div>',
                     className: 'mc-wrap',
                     iconSize: L.point(size, size)
                 });
             }
         });
+        // v137 超越优化：悬浮聚合气泡显示内部设施数量与类型构成预览
+        cg.on('clustermouseover', function (ev) {
+            if (document.body.classList.contains('labels-off')) return;
+            var cl = ev.layer;
+            var kids = cl.getAllChildMarkers();
+            var counts = {};
+            kids.forEach(function (m) {
+                var kName = (m.__pKey && LAYER_CONFIG[m.__pKey]) ? LAYER_CONFIG[m.__pKey].name : (m.__cfKind || '设施');
+                counts[kName] = (counts[kName] || 0) + 1;
+            });
+            var parts = Object.keys(counts).map(function (k) { return k + ' ' + counts[k]; });
+            var txt = '聚合 ' + kids.length + ' 个设施（' + parts.join(' · ') + '）· 点击展开';
+            cl.unbindTooltip();
+            cl.bindTooltip(txt, { direction: 'top', offset: [0, -14], className: 'poi-tip' }).openTooltip();
+        });
+        cg.on('clustermouseout', function (ev) {
+            if (ev.layer && ev.layer.closeTooltip) ev.layer.closeTooltip();
+        });
+        return cg;
     }
     function buildPointLayers(key, useCluster) {
         var feats = layerState[key].data;
@@ -640,6 +664,9 @@
         if (pointsLayer.clusters[key]) { map.removeLayer(pointsLayer.clusters[key]); pointsLayer.clusters[key] = null; }
         if (pointsLayer.plains[key]) { map.removeLayer(pointsLayer.plains[key]); pointsLayer.plains[key] = null; }
         if (!vis) return;
+        // v137：热力图模式下不叠加内置点（杜绝重复要素）；专题指定单一目标类型时仅显示该类
+        if (vizOverlayState.mode === 'heat') return;
+        if (vizOverlayState.target !== 'all' && vizOverlayState.target !== key) return;
         if (clusterEnabled) {
             pointsLayer.clusters[key] = buildPointLayers(key, true);
             map.addLayer(pointsLayer.clusters[key]);
@@ -653,14 +680,19 @@
     function refreshAllLayers() {
         GEO_KEYS.forEach(refreshLayer);
         updateCounts();
+        try { if (window.__vizChart && window.__vizChart.onDataChange) window.__vizChart.onDataChange(); } catch (e) { }
     }
 
     // 聚合总开关
     document.getElementById('chk-cluster').addEventListener('change', function () {
         clusterEnabled = this.checked;
+        if (vizOverlayState.mode !== 'heat') {
+            vizOverlayState.mode = clusterEnabled ? 'cluster' : 'plain';
+        }
         ['school', 'hospital', 'scenic'].forEach(refreshLayer);
         updateCounts();
         syncSetToggles();
+        try { if (window.__vizChart && window.__vizChart.syncVizUi) window.__vizChart.syncVizUi(); } catch (e) { }
     });
 
     // ---------------- 5. 视野实时计数 ----------------
@@ -2447,6 +2479,7 @@
         if (typeof window.__refreshGlassVars === 'function') window.__refreshGlassVars();
         try { if (window.__attrTable && window.__attrTable.syncTheme) window.__attrTable.syncTheme(); } catch (e) { }
         try { if (window.__spatial && window.__spatial.syncTheme) window.__spatial.syncTheme(); } catch (e) { }
+        try { if (window.__vizChart && window.__vizChart.syncTheme) window.__vizChart.syncTheme(); } catch (e) { }
         rebuildPetals();
         saveTheme();
     }
@@ -2803,6 +2836,14 @@
 
     // ---------------- 13.5 更新日志（点击顶部版本号打开） ----------------
     var CHANGELOG = [
+        {
+            v: 'v137', t: '专题可视化（点聚合分级 / 热力图 / 标注开关）+ 三维度统计图表与地图/属性表双向联动（第 17 节 + 挑战 1~4 + 5 项超越优化）',
+            pts: [
+                '右侧空间与专题分析面板升级为 4-Tab 统一整合（位置选择 / 缓冲区 / 专题图 / 统计图），桌面悬浮球对称扩容至 16 钮（2×8 无落单）',
+                '专题可视化三态严格互斥（普通点 / 聚合点 / 热力图），支持按全部/学校/医院/景点/自建点筛选；聚合点升级 4 档分级符号并新增悬浮构成预览；独立 Canvas 热力图层支持经典/Viridis/主题 3 套科学色带、半径/模糊度/不透明度实时滑块、渐变色阶图例条与缩放半径补偿；新增毫秒级无重绘「地图标注总开关」',
+                '统计图表优先使用 ECharts（离线自动无缝降级为交互式原生 SVG），支持「按类型 / 按区域 / 按距离段」三维度与柱状图/饼图切换、全 6 套材质包动态主题化及一键导出高清 PNG；点击图表类别仅在当前查询结果范围内联动地图高亮与属性表选中，严格满足 图表选中数 = 地图高亮数 = 属性表选中数，并支持一键定位、导出该类与清除图表筛选'
+            ]
+        },
         {
             v: 'v136', t: '新增空间分析：按位置选择（矩形/圆/多边形）+ 缓冲区与周边查询（第 16 节 + 挑战 1~3）',
             pts: [
@@ -3563,6 +3604,11 @@
         customFeatures.forEach(function (f) {
             if (cfEditing && String(cfEditing.id) === String(f.id)) return;
             if (!cfRowVisible(f)) return;
+            // v137：专题可视化为热力图，或目标仅看单一内置类型时，隐藏自建点避免重复要素（保留自建线/面）
+            if (f.geometry && f.geometry.type === 'Point') {
+                if (vizOverlayState.mode === 'heat') return;
+                if (vizOverlayState.target !== 'all' && vizOverlayState.target !== 'custom') return;
+            }
             // v114 加固：单条记录坐标畸形（例如 Polygon 少了外环那一层）时只跳过它，
             // 不能让一条坏数据把整个自建图层和选中/弹卡链路一起打挂
             try {
@@ -5285,6 +5331,11 @@
             });
             if (tableWrap) tableWrap.scrollTop = 0;
             renderTable();
+            try {
+                if (window.__vizChart && window.__vizChart.onQueryChanged) {
+                    window.__vizChart.onQueryChanged('按属性选择', Object.keys(state.selectedMap), state.source, state.distMap);
+                }
+            } catch (e) { }
             if (!silent) toast(hits ? ('按属性选中 ' + hits + ' 条要素') : '没有满足组合条件的记录', !hits);
             return hits;
         }
@@ -5985,7 +6036,7 @@
             document.addEventListener('pointercancel', endDragH, true);
         }
 
-        function applySpatialSelection(sourceKey, uidList, distMap, autoOpen) {
+        function applySpatialSelection(sourceKey, uidList, distMap, autoOpen, originLabel) {
             if (sourceKey) state.source = sourceKey;
             buildSourceOptions();
             state.distMap = distMap || null;
@@ -6018,6 +6069,22 @@
             }
             if (tableWrap) tableWrap.scrollTop = 0;
             renderTable();
+            try {
+                if (window.__vizChart && window.__vizChart.onQueryChanged) {
+                    window.__vizChart.onQueryChanged(originLabel || '空间分析', uidList || [], state.source, state.distMap);
+                }
+            } catch (e) { }
+            return Object.keys(state.selectedMap).length;
+        }
+        function applyChartFilter(uidList, onlySel) {
+            state.selectedMap = {};
+            (uidList || []).forEach(function (u) { state.selectedMap[u] = true; });
+            state.onlySelected = !!onlySel && Object.keys(state.selectedMap).length > 0;
+            state.focusUidVal = null;
+            state.anchorIdx = -1;
+            state.focusIdx = -1;
+            if (tableWrap) tableWrap.scrollTop = 0;
+            renderTable();
             return Object.keys(state.selectedMap).length;
         }
         function clearSpatialDist() {
@@ -6032,6 +6099,9 @@
             state.anchorIdx = -1;
             state.focusIdx = -1;
             renderTable();
+            try {
+                if (window.__vizChart && window.__vizChart.onQueryCleared) window.__vizChart.onQueryCleared();
+            } catch (e) { }
         }
         function getRowsForSource(sourceKey) {
             return collectRows(sourceKey || 'public').filter(isRowVisible);
@@ -6070,6 +6140,7 @@
             buildSelectedGeoJSON: buildSelectedGeoJSON,
             buildSelectedCSV: buildSelectedCSV,
             applySpatialSelection: applySpatialSelection,
+            applyChartFilter: applyChartFilter,
             clearSpatialDist: clearSpatialDist,
             getRowsForSource: getRowsForSource,
             getSelectedCoords: getSelectedCoords,
@@ -6114,9 +6185,13 @@
         var closeBtn = document.getElementById('spatial-close');
         var btnFabLoc = document.getElementById('btn-spatial-loc');
         var btnFabBuf = document.getElementById('btn-spatial-buf');
+        var btnFabViz = document.getElementById('btn-spatial-viz');
+        var btnFabChart = document.getElementById('btn-spatial-chart');
         var tabBtns = panel ? Array.prototype.slice.call(panel.querySelectorAll('.sp-tab')) : [];
         var paneLoc = document.getElementById('sp-pane-loc');
         var paneBuf = document.getElementById('sp-pane-buf');
+        var paneViz = document.getElementById('sp-pane-viz');
+        var paneChart = document.getElementById('sp-pane-chart');
         var locTargetSel = document.getElementById('sp-loc-target');
         var btnDrawRect = document.getElementById('sp-draw-rect');
         var btnDrawCircle = document.getElementById('sp-draw-circle');
@@ -6277,16 +6352,27 @@
             if (polyOps) polyOps.hidden = (sp.interact !== 'polygon');
             if (btnFabLoc) btnFabLoc.classList.toggle('active', !panel.hidden && sp.tab === 'loc');
             if (btnFabBuf) btnFabBuf.classList.toggle('active', !panel.hidden && sp.tab === 'buf');
+            if (btnFabViz) btnFabViz.classList.toggle('active', !panel.hidden && sp.tab === 'viz');
+            if (btnFabChart) btnFabChart.classList.toggle('active', !panel.hidden && sp.tab === 'chart');
             document.body.classList.toggle('spatial-cursor', !!sp.interact);
         }
 
         function setTab(tab) {
-            sp.tab = (tab === 'buf') ? 'buf' : 'loc';
+            sp.tab = (tab === 'buf' || tab === 'viz' || tab === 'chart') ? tab : 'loc';
             tabBtns.forEach(function (b) {
                 b.classList.toggle('active', b.getAttribute('data-sp-tab') === sp.tab);
             });
             if (paneLoc) paneLoc.hidden = (sp.tab !== 'loc');
             if (paneBuf) paneBuf.hidden = (sp.tab !== 'buf');
+            if (paneViz) paneViz.hidden = (sp.tab !== 'viz');
+            if (paneChart) paneChart.hidden = (sp.tab !== 'chart');
+            if (statsCard) {
+                var showStats = (sp.tab === 'loc' || sp.tab === 'buf') && !!sp.lastResult;
+                statsCard.hidden = !showStats;
+            }
+            if (sp.tab === 'chart' && window.__vizChart && window.__vizChart.onTabShown) {
+                setTimeout(function () { window.__vizChart.onTabShown(); }, 20);
+            }
             updateModeButtons();
         }
 
@@ -6424,8 +6510,12 @@
                     };
                 }
 
-                window.__attrTable.applySpatialSelection(target, hitUids, distMap, !!autoOpen);
+                var originLbl = act.type === 'buffer'
+                    ? ('缓冲区（' + formatDist(act.radiusMeters) + '）')
+                    : (act.type === 'rect' ? '矩形位置选择' : (act.type === 'circle' ? '圆形位置选择' : '多边形位置选择'));
+                window.__attrTable.applySpatialSelection(target, hitUids, distMap, !!autoOpen, originLbl);
                 renderStats();
+                if (statsCard && (sp.tab === 'viz' || sp.tab === 'chart')) statsCard.hidden = true;
                 if (!silent) {
                     if (act.type === 'buffer') {
                         toast(hitUids.length
@@ -6652,6 +6742,14 @@
             if (!panel.hidden && sp.tab === 'buf') closePanel();
             else openPanel('buf');
         });
+        if (btnFabViz) btnFabViz.addEventListener('click', function () {
+            if (!panel.hidden && sp.tab === 'viz') closePanel();
+            else openPanel('viz');
+        });
+        if (btnFabChart) btnFabChart.addEventListener('click', function () {
+            if (!panel.hidden && sp.tab === 'chart') closePanel();
+            else openPanel('chart');
+        });
         if (foldBtn) foldBtn.addEventListener('click', function () {
             sp.folded = !sp.folded;
             panel.classList.toggle('folded', sp.folded);
@@ -6804,6 +6902,793 @@
                 };
             }
         };
+    })();
+
+    // ---------------- 13.13 v137：专题可视化（普通点/聚合分级/Canvas热力图/标注开关）+ 统计图表联动 ----------------
+    (function initVizAndChart() {
+        var vizModeBtns = Array.prototype.slice.call(document.querySelectorAll('[data-viz-mode]'));
+        var vizTargetSel = document.getElementById('sp-viz-target');
+        var heatCfgBox = document.getElementById('sp-heat-cfg');
+        var heatPalSel = document.getElementById('sp-heat-palette');
+        var heatRadiusEl = document.getElementById('sp-heat-radius');
+        var heatRadiusVal = document.getElementById('sp-heat-radius-val');
+        var heatBlurEl = document.getElementById('sp-heat-blur');
+        var heatBlurVal = document.getElementById('sp-heat-blur-val');
+        var heatOpacityEl = document.getElementById('sp-heat-opacity');
+        var heatOpacityVal = document.getElementById('sp-heat-opacity-val');
+        var heatLegendEl = document.getElementById('sp-heat-legend');
+        var heatResetBtn = document.getElementById('sp-heat-reset');
+        var labelsToggleBtn = document.getElementById('sp-labels-toggle');
+        var vizHintEl = document.getElementById('sp-viz-hint');
+
+        var chartSourceEl = document.getElementById('sp-chart-source');
+        var chartDimBtns = Array.prototype.slice.call(document.querySelectorAll('[data-chart-dim]'));
+        var chartTypeBtns = Array.prototype.slice.call(document.querySelectorAll('[data-chart-type]'));
+        var chartPngBtn = document.getElementById('sp-chart-png');
+        var chartBox = document.getElementById('sp-chart-box');
+        var chartSelBar = document.getElementById('sp-chart-selbar');
+        var chartSelText = document.getElementById('sp-chart-sel-text');
+        var chartZoomBtn = document.getElementById('sp-chart-zoom');
+        var chartExportBtn = document.getElementById('sp-chart-export');
+        var chartClearBtn = document.getElementById('sp-chart-clear');
+        var chartSumEl = document.getElementById('sp-chart-summary');
+        if (!vizTargetSel || !chartBox) return;
+
+        // ---- 1. 轻量级 Canvas 热力图图层（零外部依赖，支持 3 套色带 + 实时滑块 + 缩放补偿） ----
+        var HEAT_PALETTES = {
+            classic: {
+                stops: [[0.0, 'rgba(59,130,246,0)'], [0.22, '#3b82f6'], [0.46, '#22d3ee'], [0.68, '#22c55e'], [0.85, '#facc15'], [1.0, '#ef4444']],
+                css: 'linear-gradient(90deg, rgba(59,130,246,.22) 0%, #3b82f6 22%, #22d3ee 46%, #22c55e 68%, #facc15 85%, #ef4444 100%)'
+            },
+            viridis: {
+                stops: [[0.0, 'rgba(68,1,84,0)'], [0.22, '#440154'], [0.45, '#3b528b'], [0.68, '#21918c'], [0.86, '#5ec962'], [1.0, '#fde725']],
+                css: 'linear-gradient(90deg, rgba(68,1,84,.25) 0%, #440154 22%, #3b528b 45%, #21918c 68%, #5ec962 86%, #fde725 100%)'
+            }
+        };
+        function getThemeHeatPalette() {
+            var cls = document.body.classList;
+            if (cls.contains('theme-paper')) {
+                return {
+                    stops: [[0.0, 'rgba(180,83,9,0)'], [0.25, '#e7c9a9'], [0.55, '#c27849'], [0.8, '#9a3412'], [1.0, '#5c1908']],
+                    css: 'linear-gradient(90deg, rgba(231,201,169,.35) 0%, #c27849 52%, #9a3412 80%, #5c1908 100%)'
+                };
+            }
+            if (cls.contains('theme-night')) {
+                return {
+                    stops: [[0.0, 'rgba(99,102,241,0)'], [0.25, '#312e81'], [0.55, '#6366f1'], [0.8, '#a78bfa'], [1.0, '#fbbf24']],
+                    css: 'linear-gradient(90deg, rgba(49,46,129,.4) 0%, #6366f1 55%, #a78bfa 80%, #fbbf24 100%)'
+                };
+            }
+            var acc = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#b5495b';
+            return {
+                stops: [[0.0, 'rgba(244,114,182,0)'], [0.3, '#fbcfe8'], [0.6, '#f472b6'], [0.84, acc], [1.0, '#701a38']],
+                css: 'linear-gradient(90deg, rgba(251,207,232,.4) 0%, #f472b6 55%, ' + acc + ' 82%, #701a38 100%)'
+            };
+        }
+        function activeHeatPalette(key) {
+            if (key === 'viridis') return HEAT_PALETTES.viridis;
+            if (key === 'theme') return getThemeHeatPalette();
+            return HEAT_PALETTES.classic;
+        }
+        function buildColorLut(stops) {
+            var c = document.createElement('canvas');
+            c.width = 1; c.height = 256;
+            var g = c.getContext('2d');
+            var grad = g.createLinearGradient(0, 0, 0, 256);
+            stops.forEach(function (s) { grad.addColorStop(s[0], s[1]); });
+            g.fillStyle = grad;
+            g.fillRect(0, 0, 1, 256);
+            return g.getImageData(0, 0, 1, 256).data;
+        }
+
+        var SimpleHeatLayer = L.Layer.extend({
+            initialize: function (opts) {
+                this._opts = Object.assign({ radius: 26, blur: 18, opacity: 0.82, palette: 'classic' }, opts || {});
+                this._points = []; // GCJ-02 [[lng, lat], ...]
+                this._lut = null;
+                this._brush = null;
+                this._brushR = 0;
+            },
+            onAdd: function (m) {
+                this._map = m;
+                if (!this._canvas) {
+                    var c = document.createElement('canvas');
+                    c.className = 'leaflet-heatmap-layer leaflet-layer';
+                    c.style.position = 'absolute';
+                    c.style.pointerEvents = 'none';
+                    c.style.zIndex = '350';
+                    this._canvas = c;
+                }
+                m.getPanes().overlayPane.appendChild(this._canvas);
+                m.on('moveend zoomend resize', this._redraw, this);
+                this._rebuildLut();
+                this._redraw();
+            },
+            onRemove: function (m) {
+                if (this._canvas && this._canvas.parentNode) this._canvas.parentNode.removeChild(this._canvas);
+                m.off('moveend zoomend resize', this._redraw, this);
+            },
+            setPoints: function (gcjPts) {
+                this._points = gcjPts || [];
+                if (this._map) this._redraw();
+            },
+            setOptions: function (opts) {
+                Object.assign(this._opts, opts || {});
+                this._rebuildLut();
+                this._brush = null;
+                if (this._map) this._redraw();
+            },
+            _rebuildLut: function () {
+                var pal = activeHeatPalette(this._opts.palette);
+                this._lut = buildColorLut(pal.stops);
+                if (heatLegendEl) heatLegendEl.style.background = pal.css;
+            },
+            _ensureBrush: function (r, blur) {
+                var total = Math.max(4, Math.round(r + blur));
+                if (this._brush && this._brushR === total && this._brushCore === r) return;
+                this._brushR = total;
+                this._brushCore = r;
+                var c = document.createElement('canvas');
+                c.width = c.height = total * 2;
+                var ctx = c.getContext('2d');
+                var gr = ctx.createRadialGradient(total, total, Math.max(1, r * 0.15), total, total, total);
+                gr.addColorStop(0, 'rgba(0,0,0,1)');
+                gr.addColorStop(Math.min(0.85, r / total), 'rgba(0,0,0,0.45)');
+                gr.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = gr;
+                ctx.fillRect(0, 0, total * 2, total * 2);
+                this._brush = c;
+            },
+            _redraw: function () {
+                if (!this._map || !this._canvas) return;
+                var size = this._map.getSize();
+                var topLeft = this._map.containerPointToLayerPoint([0, 0]);
+                L.DomUtil.setPosition(this._canvas, topLeft);
+                if (this._canvas.width !== size.x || this._canvas.height !== size.y) {
+                    this._canvas.width = size.x;
+                    this._canvas.height = size.y;
+                }
+                var ctx = this._canvas.getContext('2d');
+                ctx.clearRect(0, 0, size.x, size.y);
+                this._canvas.style.opacity = String(this._opts.opacity);
+                if (!this._points.length || size.x <= 0 || size.y <= 0) return;
+
+                var z = this._map.getZoom();
+                var zoomFactor = z >= 15 ? (1 + (z - 14) * 0.14) : (z <= 11 ? 0.82 : 1);
+                var r = Math.round(this._opts.radius * zoomFactor);
+                var b = Math.round(this._opts.blur * zoomFactor);
+                this._ensureBrush(r, b);
+                var total = this._brushR;
+
+                // 离屏灰度累加（点数越密集 alpha 越接近 255）
+                var alphaPerPt = this._points.length > 300 ? 0.24 : (this._points.length > 80 ? 0.34 : 0.5);
+                ctx.globalAlpha = alphaPerPt;
+                for (var i = 0; i < this._points.length; i++) {
+                    var ll = toMapCoord(this._points[i]);
+                    var p = this._map.latLngToContainerPoint(ll);
+                    if (p.x < -total || p.x > size.x + total || p.y < -total || p.y > size.y + total) continue;
+                    ctx.drawImage(this._brush, Math.round(p.x - total), Math.round(p.y - total));
+                }
+                ctx.globalAlpha = 1;
+
+                var img = ctx.getImageData(0, 0, size.x, size.y);
+                var d = img.data;
+                var lut = this._lut;
+                for (var j = 0, len = d.length; j < len; j += 4) {
+                    var a = d[j + 3];
+                    if (a > 6) {
+                        var k = a * 4;
+                        d[j] = lut[k];
+                        d[j + 1] = lut[k + 1];
+                        d[j + 2] = lut[k + 2];
+                        d[j + 3] = Math.min(235, Math.round(a * 1.15));
+                    } else {
+                        d[j + 3] = 0;
+                    }
+                }
+                ctx.putImageData(img, 0, 0);
+            }
+        });
+
+        var heatLayer = new SimpleHeatLayer();
+        var heatOnMap = false;
+        var vizState = {
+            mode: clusterEnabled ? 'cluster' : 'plain',
+            target: 'all',
+            heatRadius: 26,
+            heatBlur: 18,
+            heatOpacity: 82,
+            heatPalette: 'classic',
+            labelsOn: true
+        };
+        vizOverlayState.mode = vizState.mode;
+        vizOverlayState.target = vizState.target;
+
+        function collectVizPoints(target) {
+            var pts = [];
+            var alive = builtinAliveKeys();
+            ['school', 'hospital', 'scenic'].forEach(function (k) {
+                if (target !== 'all' && target !== k) return;
+                if (alive.indexOf(k) < 0 || !layerState[k].visible) return;
+                (layerState[k].data || []).forEach(function (f) {
+                    if (f && f.geometry && f.geometry.type === 'Point' && Array.isArray(f.geometry.coordinates)) {
+                        pts.push(f.geometry.coordinates);
+                    }
+                });
+            });
+            if (target === 'all' || target === 'custom') {
+                customFeatures.forEach(function (f) {
+                    if (f && f.geometry && f.geometry.type === 'Point' && cfRowVisible(f) && Array.isArray(f.geometry.coordinates)) {
+                        pts.push(f.geometry.coordinates);
+                    }
+                });
+            }
+            return pts;
+        }
+
+        function syncVizUi() {
+            vizState.mode = vizOverlayState.mode;
+            vizModeBtns.forEach(function (b) {
+                b.classList.toggle('active', b.getAttribute('data-viz-mode') === vizState.mode);
+            });
+            if (vizTargetSel) vizTargetSel.value = vizState.target;
+            if (heatCfgBox) heatCfgBox.hidden = (vizState.mode !== 'heat');
+            if (heatRadiusEl) heatRadiusEl.value = String(vizState.heatRadius);
+            if (heatRadiusVal) heatRadiusVal.textContent = vizState.heatRadius + 'px';
+            if (heatBlurEl) heatBlurEl.value = String(vizState.heatBlur);
+            if (heatBlurVal) heatBlurVal.textContent = vizState.heatBlur + 'px';
+            if (heatOpacityEl) heatOpacityEl.value = String(vizState.heatOpacity);
+            if (heatOpacityVal) heatOpacityVal.textContent = vizState.heatOpacity + '%';
+            if (heatPalSel) heatPalSel.value = vizState.heatPalette;
+            if (labelsToggleBtn) {
+                labelsToggleBtn.textContent = vizState.labelsOn ? '开启' : '关闭';
+                labelsToggleBtn.classList.toggle('on', vizState.labelsOn);
+                labelsToggleBtn.setAttribute('aria-pressed', vizState.labelsOn ? 'true' : 'false');
+            }
+            if (vizHintEl) {
+                var pts = collectVizPoints(vizState.target);
+                if (vizState.mode === 'heat') {
+                    vizHintEl.textContent = '热力图已启用（' + pts.length + ' 个原始点）：颜色深浅仅表达空间相对集中度，不改变原始要素与统计数量。';
+                } else if (vizState.mode === 'cluster') {
+                    vizHintEl.textContent = '聚合点模式（' + pts.length + ' 个原始点）：气泡数字为合并点数，悬停可看分类构成，点击自动展开。';
+                } else {
+                    vizHintEl.textContent = '普通点模式（' + pts.length + ' 个原始点）：按设施分类样式逐点展示，点击查看详细信息。';
+                }
+            }
+        }
+
+        function applyVizMode(mode, target, silent) {
+            if (mode) vizState.mode = mode;
+            if (target) vizState.target = target;
+            vizOverlayState.mode = vizState.mode;
+            vizOverlayState.target = vizState.target;
+
+            var chkCl = document.getElementById('chk-cluster');
+            if (vizState.mode === 'cluster') {
+                clusterEnabled = true;
+                if (chkCl) chkCl.checked = true;
+            } else if (vizState.mode === 'plain') {
+                clusterEnabled = false;
+                if (chkCl) chkCl.checked = false;
+            }
+            syncSetToggles();
+
+            if (vizState.mode === 'heat') {
+                if (!heatOnMap) { map.addLayer(heatLayer); heatOnMap = true; }
+                heatLayer.setOptions({
+                    radius: vizState.heatRadius,
+                    blur: vizState.heatBlur,
+                    opacity: vizState.heatOpacity / 100,
+                    palette: vizState.heatPalette
+                });
+                heatLayer.setPoints(collectVizPoints(vizState.target));
+            } else {
+                if (heatOnMap) { map.removeLayer(heatLayer); heatOnMap = false; }
+            }
+
+            // 严格单态刷新（杜绝重复要素）
+            ['school', 'hospital', 'scenic'].forEach(refreshLayer);
+            if (typeof renderCustom === 'function') renderCustom();
+            updateCounts();
+            syncVizUi();
+            if (!silent) {
+                var mName = vizState.mode === 'heat' ? '热力图' : (vizState.mode === 'cluster' ? '聚合点' : '普通点');
+                toast('专题可视化已切换为「' + mName + '」');
+            }
+        }
+
+        vizModeBtns.forEach(function (b) {
+            b.addEventListener('click', function () {
+                applyVizMode(b.getAttribute('data-viz-mode'), vizState.target, false);
+            });
+        });
+        vizTargetSel.addEventListener('change', function () {
+            applyVizMode(vizState.mode, this.value || 'all', true);
+        });
+        function updateHeatParams() {
+            vizState.heatRadius = Number(heatRadiusEl ? heatRadiusEl.value : 26) || 26;
+            vizState.heatBlur = Number(heatBlurEl ? heatBlurEl.value : 18) || 18;
+            vizState.heatOpacity = Number(heatOpacityEl ? heatOpacityEl.value : 82) || 82;
+            vizState.heatPalette = (heatPalSel && heatPalSel.value) || 'classic';
+            syncVizUi();
+            if (vizState.mode === 'heat') {
+                heatLayer.setOptions({
+                    radius: vizState.heatRadius,
+                    blur: vizState.heatBlur,
+                    opacity: vizState.heatOpacity / 100,
+                    palette: vizState.heatPalette
+                });
+            }
+        }
+        if (heatRadiusEl) heatRadiusEl.addEventListener('input', updateHeatParams);
+        if (heatBlurEl) heatBlurEl.addEventListener('input', updateHeatParams);
+        if (heatOpacityEl) heatOpacityEl.addEventListener('input', updateHeatParams);
+        if (heatPalSel) heatPalSel.addEventListener('change', updateHeatParams);
+        if (heatResetBtn) heatResetBtn.addEventListener('click', function () {
+            vizState.heatRadius = 26; vizState.heatBlur = 18; vizState.heatOpacity = 82; vizState.heatPalette = 'classic';
+            updateHeatParams();
+            toast('热力图参数已恢复默认');
+        });
+        if (labelsToggleBtn) labelsToggleBtn.addEventListener('click', function () {
+            vizState.labelsOn = !vizState.labelsOn;
+            document.body.classList.toggle('labels-off', !vizState.labelsOn);
+            syncVizUi();
+            toast(vizState.labelsOn ? '已开启地图标注显示' : '已关闭地图标注显示');
+        });
+
+        // ---- 2. 三维度统计图表（ECharts 优先 + 离线原生交互 SVG 兜底）+ 地图/属性表双向联动 ----
+        var chartState = {
+            sourceLabel: '全部可见公共设施',
+            attrSource: 'public',
+            baseUids: null,      // null 表示当前数据源全量可见；数组表示来自属性/位置/缓冲区查询的结果集
+            distMap: null,       // 缓冲区距离映射（uid -> meters）
+            dim: 'category',     // 'category' | 'adname' | 'dist'
+            type: 'bar',         // 'bar' | 'pie'
+            activeBucket: null,  // 当前图表选中的分类键
+            buckets: [],         // [{ key, label, count, color, uids }]
+            ecInst: null
+        };
+
+        var DIST_BINS = [
+            { key: 'd0', label: '0–500 m', min: 0, max: 500, color: '#10b981' },
+            { key: 'd1', label: '500 m–1 km', min: 500, max: 1000, color: '#3b82f6' },
+            { key: 'd2', label: '1–2 km', min: 1000, max: 2000, color: '#f59e0b' },
+            { key: 'd3', label: '> 2 km', min: 2000, max: Infinity, color: '#ef4444' }
+        ];
+        var REGION_COLORS = ['#2563eb', '#e11d48', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899'];
+
+        function chartThemeColors() {
+            var cls = document.body.classList;
+            if (cls.contains('theme-night')) {
+                return { text: '#e2e8f0', sub: '#94a3b8', split: 'rgba(148,163,184,0.18)', bg: '#0f1628', tipBg: '#1e293b', tipBorder: '#475569', font: 'inherit' };
+            }
+            if (cls.contains('theme-paper')) {
+                return { text: '#2c241b', sub: '#6b5c49', split: 'rgba(125,106,79,0.2)', bg: '#fffdf8', tipBg: '#faf6ec', tipBorder: '#cbbba0', font: 'Georgia, "Noto Serif SC", serif' };
+            }
+            return { text: '#1e293b', sub: '#64748b', split: 'rgba(148,163,184,0.22)', bg: '#ffffff', tipBg: 'rgba(255,255,255,0.95)', tipBorder: 'rgba(148,163,184,0.35)', font: 'inherit' };
+        }
+
+        function resolveBaseRows() {
+            if (!window.__attrTable || !window.__attrTable.getRowsForSource) return [];
+            var allRows = window.__attrTable.getRowsForSource(chartState.attrSource || 'public');
+            if (!chartState.baseUids) return allRows;
+            var set = {};
+            chartState.baseUids.forEach(function (u) { set[u] = true; });
+            return allRows.filter(function (r) { return !!set[r.uid]; });
+        }
+
+        function computeBuckets() {
+            var rows = resolveBaseRows();
+            var hasDist = !!(chartState.distMap && Object.keys(chartState.distMap).length > 0);
+            if (chartState.dim === 'dist' && !hasDist) chartState.dim = 'category';
+
+            var mapObj = {};
+            var order = [];
+
+            if (chartState.dim === 'dist' && hasDist) {
+                DIST_BINS.forEach(function (b) {
+                    mapObj[b.key] = { key: b.key, label: b.label, count: 0, color: b.color, uids: [] };
+                    order.push(b.key);
+                });
+                rows.forEach(function (r) {
+                    var d = chartState.distMap[r.uid];
+                    if (typeof d !== 'number' || !isFinite(d)) return;
+                    for (var i = 0; i < DIST_BINS.length; i++) {
+                        var bin = DIST_BINS[i];
+                        if (d >= bin.min && (d <= bin.max || (i === DIST_BINS.length - 1))) {
+                            mapObj[bin.key].count++;
+                            mapObj[bin.key].uids.push(r.uid);
+                            break;
+                        }
+                    }
+                });
+                chartState.buckets = order.map(function (k) { return mapObj[k]; }).filter(function (b) { return b.count > 0; });
+            } else if (chartState.dim === 'adname') {
+                rows.forEach(function (r) {
+                    var k = (r.adname && r.adname !== '-') ? r.adname : '其他区域';
+                    if (!mapObj[k]) {
+                        mapObj[k] = { key: k, label: k, count: 0, color: REGION_COLORS[order.length % REGION_COLORS.length], uids: [] };
+                        order.push(k);
+                    }
+                    mapObj[k].count++;
+                    mapObj[k].uids.push(r.uid);
+                });
+                chartState.buckets = order.map(function (k) { return mapObj[k]; }).sort(function (a, b) { return b.count - a.count; });
+            } else {
+                rows.forEach(function (r) {
+                    var k = r.category || '其他';
+                    if (!mapObj[k]) {
+                        mapObj[k] = { key: k, label: k, count: 0, color: r.color || '#6366f1', uids: [] };
+                        order.push(k);
+                    }
+                    mapObj[k].count++;
+                    mapObj[k].uids.push(r.uid);
+                });
+                chartState.buckets = order.map(function (k) { return mapObj[k]; }).sort(function (a, b) { return b.count - a.count; });
+            }
+            return { total: rows.length, hasDist: hasDist };
+        }
+
+        function updateChartControls(total, hasDist) {
+            if (chartSourceEl) {
+                chartSourceEl.textContent = '统计来源：' + chartState.sourceLabel + ' · 共 ' + total + ' 条';
+            }
+            chartDimBtns.forEach(function (b) {
+                var d = b.getAttribute('data-chart-dim');
+                if (d === 'dist') b.disabled = !hasDist;
+                b.classList.toggle('active', d === chartState.dim);
+            });
+            chartTypeBtns.forEach(function (b) {
+                b.classList.toggle('active', b.getAttribute('data-chart-type') === chartState.type);
+            });
+            if (chartSelBar && chartSelText) {
+                var activeObj = chartState.buckets.find(function (b) { return b.key === chartState.activeBucket; });
+                if (activeObj) {
+                    chartSelText.textContent = '已联选「' + activeObj.label + '」' + activeObj.count + ' 条';
+                    chartSelBar.hidden = false;
+                } else {
+                    chartSelBar.hidden = true;
+                }
+            }
+            if (chartSumEl) {
+                if (!chartState.buckets.length) {
+                    chartSumEl.innerHTML = '<div class="sp-hint">当前范围内暂无可统计的设施要素</div>';
+                } else {
+                    chartSumEl.innerHTML = chartState.buckets.map(function (b) {
+                        var pct = total > 0 ? Math.round((b.count / total) * 1000) / 10 : 0;
+                        var act = (chartState.activeBucket === b.key) ? ' active' : '';
+                        return '<div class="sp-sum-row' + act + '" data-sum-key="' + esc(b.key) + '" title="点击联动地图与属性表">' +
+                            '<span class="sp-sum-left"><span class="sp-sum-dot" style="background:' + esc(b.color) + '"></span>' +
+                            '<span class="sp-sum-name">' + esc(b.label) + '</span></span>' +
+                            '<span class="sp-sum-val">' + b.count + ' 条 (' + pct + '%)</span></div>';
+                    }).join('');
+                }
+            }
+        }
+
+        function renderFallbackSvg(buckets, total, tc) {
+            if (chartState.ecInst) { try { chartState.ecInst.dispose(); } catch (e) { } chartState.ecInst = null; }
+            if (!buckets.length) {
+                chartBox.innerHTML = '<div style="height:100%;display:flex;align-items:center;justify-content:center;font-size:12px;color:' + tc.sub + '">暂无统计数据</div>';
+                return;
+            }
+            var W = Math.max(260, chartBox.clientWidth || 300), H = 212;
+            var svg = '';
+            if (chartState.type === 'bar') {
+                var padL = 32, padR = 14, padT = 22, padB = 34;
+                var plotW = W - padL - padR, plotH = H - padT - padB;
+                var maxV = Math.max.apply(null, buckets.map(function (b) { return b.count; })) || 1;
+                var step = plotW / buckets.length;
+                var bw = Math.max(16, Math.min(36, step * 0.56));
+                svg += '<line x1="' + padL + '" y1="' + (H - padB) + '" x2="' + (W - padR) + '" y2="' + (H - padB) + '" stroke="' + tc.split + '" stroke-width="1"/>';
+                buckets.forEach(function (b, idx) {
+                    var bh = Math.max(3, Math.round((b.count / maxV) * plotH));
+                    var x = Math.round(padL + idx * step + (step - bw) / 2);
+                    var y = H - padB - bh;
+                    var isAct = chartState.activeBucket === b.key;
+                    var op = (chartState.activeBucket && !isAct) ? '0.36' : '0.92';
+                    svg += '<g data-chart-bucket="' + esc(b.key) + '" style="cursor:pointer">' +
+                        '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + bh + '" rx="4" fill="' + esc(b.color) + '" fill-opacity="' + op + '"' +
+                        (isAct ? ' stroke="' + tc.text + '" stroke-width="1.8"' : '') + '><title>' + esc(b.label) + '：' + b.count + ' 条</title></rect>' +
+                        '<text x="' + (x + bw / 2) + '" y="' + (y - 5) + '" text-anchor="middle" font-size="11" font-weight="600" fill="' + tc.text + '">' + b.count + '</text>' +
+                        '<text x="' + (x + bw / 2) + '" y="' + (H - padB + 15) + '" text-anchor="middle" font-size="10.5" fill="' + tc.sub + '">' + esc(b.label.slice(0, 5)) + '</text>' +
+                        '</g>';
+                });
+            } else {
+                var cx = Math.round(W / 2), cy = Math.round(H / 2), rOut = 74, rIn = 34;
+                var ang = -Math.PI / 2;
+                buckets.forEach(function (b) {
+                    var slice = (b.count / (total || 1)) * Math.PI * 2;
+                    var end = ang + slice;
+                    var isAct = chartState.activeBucket === b.key;
+                    var op = (chartState.activeBucket && !isAct) ? '0.38' : '0.94';
+                    var r = isAct ? rOut + 5 : rOut;
+                    if (buckets.length === 1) {
+                        svg += '<circle data-chart-bucket="' + esc(b.key) + '" cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + esc(b.color) + '" fill-opacity="' + op + '" style="cursor:pointer"><title>' + esc(b.label) + '：' + b.count + '</title></circle>';
+                    } else {
+                        var x1 = cx + r * Math.cos(ang), y1 = cy + r * Math.sin(ang);
+                        var x2 = cx + r * Math.cos(end), y2 = cy + r * Math.sin(end);
+                        var x3 = cx + rIn * Math.cos(end), y3 = cy + rIn * Math.sin(end);
+                        var x4 = cx + rIn * Math.cos(ang), y4 = cy + rIn * Math.sin(ang);
+                        var large = slice > Math.PI ? 1 : 0;
+                        var d = 'M' + x1.toFixed(1) + ',' + y1.toFixed(1) +
+                            ' A' + r + ',' + r + ' 0 ' + large + ',1 ' + x2.toFixed(1) + ',' + y2.toFixed(1) +
+                            ' L' + x3.toFixed(1) + ',' + y3.toFixed(1) +
+                            ' A' + rIn + ',' + rIn + ' 0 ' + large + ',0 ' + x4.toFixed(1) + ',' + y4.toFixed(1) + ' Z';
+                        svg += '<path data-chart-bucket="' + esc(b.key) + '" d="' + d + '" fill="' + esc(b.color) + '" fill-opacity="' + op + '" stroke="' + tc.bg + '" stroke-width="1.5" style="cursor:pointer"><title>' + esc(b.label) + '：' + b.count + '</title></path>';
+                    }
+                    ang = end;
+                });
+                svg += '<circle cx="' + cx + '" cy="' + cy + '" r="' + rIn + '" fill="' + tc.bg + '" pointer-events="none"/>';
+                svg += '<text x="' + cx + '" y="' + (cy + 4) + '" text-anchor="middle" font-size="13" font-weight="700" fill="' + tc.text + '">' + total + '</text>';
+            }
+            chartBox.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="100%" style="display:block;font-family:' + tc.font + '">' + svg + '</svg>';
+        }
+
+        function renderChart() {
+            var info = computeBuckets();
+            updateChartControls(info.total, info.hasDist);
+            var tc = chartThemeColors();
+            var buckets = chartState.buckets;
+
+            // 面板不可见时不初始化 0 宽 ECharts，避免尺寸畸变
+            if (chartBox.offsetWidth < 40) return;
+
+            if (window.echarts && buckets.length) {
+                if (!chartState.ecInst) {
+                    chartBox.innerHTML = '';
+                    chartState.ecInst = window.echarts.init(chartBox, null, { renderer: 'canvas' });
+                    chartState.ecInst.on('click', function (params) {
+                        var b = chartState.buckets[params.dataIndex];
+                        if (b) toggleChartBucket(b.key);
+                    });
+                }
+                var option;
+                if (chartState.type === 'bar') {
+                    option = {
+                        animationDuration: 220,
+                        textStyle: { fontFamily: tc.font, color: tc.text },
+                        tooltip: {
+                            trigger: 'axis', axisPointer: { type: 'shadow' },
+                            backgroundColor: tc.tipBg, borderColor: tc.tipBorder, textStyle: { color: tc.text, fontSize: 11 }
+                        },
+                        grid: { left: 34, right: 12, top: 22, bottom: 28 },
+                        xAxis: {
+                            type: 'category',
+                            data: buckets.map(function (b) { return b.label; }),
+                            axisLabel: { color: tc.sub, fontSize: 11, interval: 0 },
+                            axisLine: { lineStyle: { color: tc.split } }
+                        },
+                        yAxis: {
+                            type: 'value', minInterval: 1,
+                            axisLabel: { color: tc.sub, fontSize: 10 },
+                            splitLine: { lineStyle: { color: tc.split } }
+                        },
+                        series: [{
+                            type: 'bar', barMaxWidth: 34,
+                            label: { show: true, position: 'top', color: tc.text, fontSize: 11, fontWeight: 600 },
+                            data: buckets.map(function (b) {
+                                var isAct = chartState.activeBucket === b.key;
+                                return {
+                                    value: b.count,
+                                    itemStyle: {
+                                        color: b.color,
+                                        borderRadius: [4, 4, 0, 0],
+                                        opacity: (chartState.activeBucket && !isAct) ? 0.35 : 0.94,
+                                        borderColor: isAct ? tc.text : 'transparent',
+                                        borderWidth: isAct ? 1.8 : 0
+                                    }
+                                };
+                            })
+                        }]
+                    };
+                } else {
+                    option = {
+                        animationDuration: 220,
+                        textStyle: { fontFamily: tc.font, color: tc.text },
+                        tooltip: {
+                            trigger: 'item', formatter: '{b}：{c} 条 ({d}%)',
+                            backgroundColor: tc.tipBg, borderColor: tc.tipBorder, textStyle: { color: tc.text, fontSize: 11 }
+                        },
+                        series: [{
+                            type: 'pie', radius: ['34%', '58%'], center: ['50%', '52%'],
+                            avoidLabelOverlap: true,
+                            label: { color: tc.text, fontSize: 10, formatter: '{b}\n{d}%' },
+                            labelLine: { length: 8, length2: 6 },
+                            data: buckets.map(function (b) {
+                                var isAct = chartState.activeBucket === b.key;
+                                return {
+                                    name: b.label,
+                                    value: b.count,
+                                    selected: isAct,
+                                    itemStyle: {
+                                        color: b.color,
+                                        opacity: (chartState.activeBucket && !isAct) ? 0.38 : 0.95
+                                    }
+                                };
+                            })
+                        }]
+                    };
+                }
+                chartState.ecInst.setOption(option, true);
+                chartState.ecInst.resize();
+            } else {
+                renderFallbackSvg(buckets, info.total, tc);
+            }
+        }
+
+        function toggleChartBucket(bucketKey) {
+            if (!window.__attrTable || !window.__attrTable.applyChartFilter) return;
+            if (chartState.activeBucket === bucketKey) {
+                clearChartSelection(false);
+                return;
+            }
+            var target = chartState.buckets.find(function (b) { return b.key === bucketKey; });
+            if (!target) return;
+            chartState.activeBucket = bucketKey;
+            window.__attrTable.applyChartFilter(target.uids.slice(), true);
+            renderChart();
+            toast('图表联动已选中「' + target.label + '」' + target.uids.length + ' 条（仅限当前查询范围内）');
+        }
+
+        function clearChartSelection(silent) {
+            if (!chartState.activeBucket) return;
+            chartState.activeBucket = null;
+            if (window.__attrTable && window.__attrTable.applyChartFilter) {
+                if (chartState.baseUids) {
+                    window.__attrTable.applyChartFilter(chartState.baseUids.slice(), true);
+                } else {
+                    window.__attrTable.applyChartFilter([], false);
+                }
+            }
+            renderChart();
+            if (!silent) toast('已清除图表筛选，恢复原查询结果');
+        }
+
+        function exportChartPng() {
+            var tc = chartThemeColors();
+            var fname = '常德统计图_' + chartState.dim + '_' + chartState.type + '.png';
+            if (chartState.ecInst) {
+                var url = chartState.ecInst.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: tc.bg });
+                var a = document.createElement('a');
+                a.href = url; a.download = fname;
+                document.body.appendChild(a); a.click(); a.remove();
+                toast('已导出高清 PNG 统计图');
+                return true;
+            }
+            var svgEl = chartBox.querySelector('svg');
+            if (!svgEl) { toast('当前暂无可导出的图表', true); return false; }
+            var xml = new XMLSerializer().serializeToString(svgEl);
+            var img = new Image();
+            img.onload = function () {
+                var c = document.createElement('canvas');
+                c.width = 640; c.height = 424;
+                var ctx = c.getContext('2d');
+                ctx.fillStyle = tc.bg;
+                ctx.fillRect(0, 0, c.width, c.height);
+                ctx.drawImage(img, 0, 0, c.width, c.height);
+                var a = document.createElement('a');
+                a.href = c.toDataURL('image/png'); a.download = fname;
+                document.body.appendChild(a); a.click(); a.remove();
+                toast('已导出高清 PNG 统计图');
+            };
+            img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+            return true;
+        }
+
+        chartDimBtns.forEach(function (b) {
+            b.addEventListener('click', function () {
+                if (b.disabled) return;
+                chartState.dim = b.getAttribute('data-chart-dim') || 'category';
+                if (chartState.activeBucket) clearChartSelection(true);
+                renderChart();
+            });
+        });
+        chartTypeBtns.forEach(function (b) {
+            b.addEventListener('click', function () {
+                chartState.type = b.getAttribute('data-chart-type') || 'bar';
+                renderChart();
+            });
+        });
+        chartBox.addEventListener('click', function (e) {
+            var node = e.target && e.target.closest ? e.target.closest('[data-chart-bucket]') : null;
+            if (node) toggleChartBucket(node.getAttribute('data-chart-bucket'));
+        });
+        if (chartSumEl) chartSumEl.addEventListener('click', function (e) {
+            var row = e.target && e.target.closest ? e.target.closest('[data-sum-key]') : null;
+            if (row) toggleChartBucket(row.getAttribute('data-sum-key'));
+        });
+        if (chartClearBtn) chartClearBtn.addEventListener('click', function () { clearChartSelection(false); });
+        if (chartZoomBtn) chartZoomBtn.addEventListener('click', function () {
+            if (window.__attrTable && window.__attrTable.zoomToSelected) window.__attrTable.zoomToSelected();
+        });
+        if (chartExportBtn) chartExportBtn.addEventListener('click', function () {
+            if (window.__attrTable && window.__attrTable.openExportPop) window.__attrTable.openExportPop();
+        });
+        if (chartPngBtn) chartPngBtn.addEventListener('click', exportChartPng);
+
+        window.__vizChart = {
+            setVizMode: function (mode, target) { applyVizMode(mode, target || vizState.target, true); },
+            setHeatParams: function (opts) {
+                if (!opts) return;
+                if (opts.radius != null) vizState.heatRadius = Number(opts.radius);
+                if (opts.blur != null) vizState.heatBlur = Number(opts.blur);
+                if (opts.opacity != null) vizState.heatOpacity = Number(opts.opacity);
+                if (opts.palette) vizState.heatPalette = opts.palette;
+                syncVizUi();
+                if (vizState.mode === 'heat') {
+                    heatLayer.setOptions({ radius: vizState.heatRadius, blur: vizState.heatBlur, opacity: vizState.heatOpacity / 100, palette: vizState.heatPalette });
+                }
+            },
+            setLabels: function (on) {
+                vizState.labelsOn = !!on;
+                document.body.classList.toggle('labels-off', !vizState.labelsOn);
+                syncVizUi();
+            },
+            syncVizUi: syncVizUi,
+            syncCrs: function () {
+                if (vizState.mode === 'heat') heatLayer.setPoints(collectVizPoints(vizState.target));
+            },
+            syncTheme: function () {
+                if (vizState.mode === 'heat') {
+                    heatLayer.setOptions({ palette: vizState.heatPalette });
+                }
+                renderChart();
+            },
+            onDataChange: function () {
+                if (vizState.mode === 'heat') heatLayer.setPoints(collectVizPoints(vizState.target));
+                syncVizUi();
+                renderChart();
+            },
+            onQueryChanged: function (label, uids, sourceKey, distMap) {
+                chartState.sourceLabel = label || '查询结果';
+                chartState.attrSource = sourceKey || 'public';
+                chartState.baseUids = Array.isArray(uids) ? uids.slice() : null;
+                chartState.distMap = distMap || null;
+                chartState.activeBucket = null;
+                renderChart();
+            },
+            onQueryCleared: function () {
+                chartState.sourceLabel = '全部可见公共设施';
+                chartState.attrSource = 'public';
+                chartState.baseUids = null;
+                chartState.distMap = null;
+                chartState.activeBucket = null;
+                renderChart();
+            },
+            onTabShown: function () { renderChart(); },
+            setChartDim: function (dim) {
+                chartState.dim = dim || 'category';
+                if (chartState.activeBucket) clearChartSelection(true);
+                renderChart();
+            },
+            setChartType: function (type) {
+                chartState.type = type === 'pie' ? 'pie' : 'bar';
+                renderChart();
+            },
+            selectBucket: function (key) { toggleChartBucket(key); },
+            clearChartSel: function () { clearChartSelection(true); },
+            getState: function () {
+                return {
+                    vizMode: vizState.mode,
+                    vizTarget: vizState.target,
+                    heatOnMap: heatOnMap,
+                    heatPoints: heatLayer._points.length,
+                    heatRadius: vizState.heatRadius,
+                    heatBlur: vizState.heatBlur,
+                    heatPalette: vizState.heatPalette,
+                    labelsOn: vizState.labelsOn,
+                    chartEngine: chartState.ecInst ? 'echarts' : 'svg',
+                    chartDim: chartState.dim,
+                    chartType: chartState.type,
+                    sourceLabel: chartState.sourceLabel,
+                    activeBucket: chartState.activeBucket,
+                    buckets: chartState.buckets.map(function (b) { return { key: b.key, label: b.label, count: b.count }; }),
+                    total: chartState.buckets.reduce(function (s, b) { return s + b.count; }, 0)
+                };
+            }
+        };
+        syncVizUi();
     })();
 
     // ---------------- 14. 启动 ----------------
