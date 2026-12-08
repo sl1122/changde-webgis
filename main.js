@@ -2213,13 +2213,15 @@
     });
     document.getElementById('btn-locate').addEventListener('click', function () {
         fitDataView();
-        toast('已定位到常德市区全景（武陵区 + 鼎城区）');
+        toast('已定位到当前可见数据全景');
     });
     function fitDataView() {
         var bounds = L.latLngBounds([]);
         var any = false;
+        // v140：优先按当前地图上可见的图层范围定位（隐藏内置常德层只看外地导入层时，复位直达外地数据）
         GEO_KEYS.forEach(function (k) {
-            layerState[k].data.forEach(function (f) {
+            if (!layerState[k].visible) return;
+            (layerState[k].data || []).forEach(function (f) {
                 var coords = f.geometry.coordinates;
                 if (k === 'road') {
                     coords.forEach(function (c) { bounds.extend(toMapCoord(c)); any = true; });
@@ -2229,8 +2231,21 @@
             });
         });
         customFeatures.forEach(function (f) {
+            if (!cfRowVisible(f)) return;
             cfCoordList(f).forEach(function (c) { bounds.extend(toMapCoord(c)); any = true; });
         });
+        if (!any) {
+            GEO_KEYS.forEach(function (k) {
+                (layerState[k].data || []).forEach(function (f) {
+                    var coords = f.geometry.coordinates;
+                    if (k === 'road') coords.forEach(function (c) { bounds.extend(toMapCoord(c)); any = true; });
+                    else { bounds.extend(toMapCoord(coords)); any = true; }
+                });
+            });
+            customFeatures.forEach(function (f) {
+                cfCoordList(f).forEach(function (c) { bounds.extend(toMapCoord(c)); any = true; });
+            });
+        }
         if (any) map.fitBounds(bounds, { padding: [70, 70, 40, 70], maxZoom: 14 });
     }
 
@@ -2838,6 +2853,13 @@
 
     // ---------------- 13.5 更新日志（点击顶部版本号打开） ----------------
     var CHANGELOG = [
+        {
+            v: 'v140', t: '全站去硬编码重构：任意地区导入数据自适应引擎（动态空间网格汇总 + 活跃图层智能感知）',
+            pts: [
+                '区域汇总彻底解除常德硬编码：新增「按当前点范围自动生成 3×3 / 2×2 空间网格」通用分区引擎，并支持弹窗内一键「+ 导入区域面 GeoJSON」；打开弹窗时自动感知当前可见点图层，若所选点位于常德以外（如长沙/武汉等任意城市）且尚未导入当地面图层，自动切到当地动态空间网格并聚焦视图，绝不再用常德边界去套外地数据',
+                '全站去硬编码自适应：属性表、位置选择、缓冲区目标图层在内置常德层隐藏时自动切换至用户正在查看的导入图层；专题可视化目标下拉动态同步每个导入点文件；「复位」按钮优先聚焦当前可见数据范围；属性表/统计图/区域汇总导出文件名均动态跟随当前数据源命名，彻底移除写死的「常德_」前缀'
+            ]
+        },
         {
             v: 'v139', t: '新增第 18 节「按区域汇总设施要素」+ 进阶「选择面要素」+ 分级设色/排序表/Popup迷你柱状图（挑战 1~4）',
             pts: [
@@ -5544,8 +5566,8 @@
                 return true;
             }
             var srcOpt = layerSel.options[layerSel.selectedIndex];
-            var srcText = (srcOpt ? srcOpt.textContent : '属性表').replace(/[（(].*?[）)]/g, '').trim() || '属性表';
-            if (expNameEl) expNameEl.value = '常德_' + srcText + '_' + cnt + '条';
+            var srcText = (srcOpt ? srcOpt.textContent : '属性表').replace(/[（(].*?[）)]/g, '').replace(/^文件：/, '').trim() || '属性表';
+            if (expNameEl) expNameEl.value = srcText + '_' + cnt + '条';
             renderExpFields();
             updateExpSummary();
             expPop.hidden = false;
@@ -5710,8 +5732,21 @@
             return true;
         }
 
+        function preferredActiveSource() {
+            var anyBuiltinVis = ['school', 'hospital', 'scenic', 'road'].some(function (k) {
+                return layerState[k] && layerState[k].visible && (layerState[k].data || []).length > 0;
+            });
+            if (anyBuiltinVis || !customFeatures.length) return 'public';
+            var visSrcs = {};
+            customFeatures.forEach(function (f) { if (cfRowVisible(f)) visSrcs[cfSource(f)] = true; });
+            var keys = Object.keys(visSrcs);
+            if (keys.length === 1) return 'cf_src:' + keys[0];
+            if (keys.length > 1) return 'cf_all';
+            return 'public';
+        }
         function openPanel(sourceKey) {
             if (sourceKey) state.source = sourceKey;
+            else if (state.source === 'public') state.source = preferredActiveSource();
             buildSourceOptions();
             state.minimized = false;
             panel.classList.remove('minimized');
@@ -6331,13 +6366,28 @@
                 var cnt = (layerState[k].data || []).length;
                 opts.push({ val: 'builtin:' + k, label: (LAYER_CONFIG[k] ? LAYER_CONFIG[k].name : k) + '（' + cnt + '）' });
             });
+            var cfSrcKeys = [];
             if (customFeatures.length) {
                 opts.push({ val: 'cf_all', label: '我的图层 · 全部（' + customFeatures.length + '）' });
+                var bySrc = {};
+                customFeatures.forEach(function (f) {
+                    var s = cfSource(f);
+                    if (!bySrc[s]) { bySrc[s] = 0; cfSrcKeys.push(s); }
+                    bySrc[s]++;
+                });
+                cfSrcKeys.forEach(function (s) {
+                    opts.push({ val: 'cf_src:' + s, label: '文件：' + s + '（' + bySrc[s] + '）' });
+                });
             }
+            var anyBuiltinVis = ['school', 'hospital', 'scenic', 'road'].some(function (k) {
+                return layerState[k] && layerState[k].visible && (layerState[k].data || []).length > 0;
+            });
+            var autoDefault = (!anyBuiltinVis && cfSrcKeys.length) ? (cfSrcKeys.length === 1 ? ('cf_src:' + cfSrcKeys[0]) : 'cf_all') : null;
             [locTargetSel, bufTargetSel].forEach(function (sel, idx) {
-                var prev = sel.value || (idx === 1 ? 'builtin:hospital' : 'public');
+                var prev = sel.value || (autoDefault || (idx === 1 ? 'builtin:hospital' : 'public'));
+                if (autoDefault && (prev === 'public' || prev.indexOf('builtin:') === 0)) prev = autoDefault;
                 var hasPrev = opts.some(function (o) { return o.val === prev; });
-                var cur = hasPrev ? prev : 'public';
+                var cur = hasPrev ? prev : (autoDefault || 'public');
                 sel.innerHTML = opts.map(function (o) {
                     return '<option value="' + esc(o.val) + '"' + (o.val === cur ? ' selected' : '') + '>' + esc(o.label) + '</option>';
                 }).join('');
@@ -7650,7 +7700,8 @@
 
         function exportChartPng() {
             var tc = chartThemeColors();
-            var fname = '常德统计图_' + chartState.dim + '_' + chartState.type + '.png';
+            var safePrefix = String(chartState.sourceLabel || '统计图').replace(/[\\/:*?"<>|\s·]+/g, '_').slice(0, 28);
+            var fname = safePrefix + '_' + chartState.dim + '_' + chartState.type + '.png';
             if (chartState.ecInst) {
                 var url = chartState.ecInst.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: tc.bg });
                 var a = document.createElement('a');
@@ -7809,6 +7860,7 @@
         var modalCloseBtn = document.getElementById('zone-modal-close');
         var modalCancelBtn = document.getElementById('zone-modal-cancel');
         var modalRunBtn = document.getElementById('zone-modal-run');
+        var importPolyBtn = document.getElementById('zone-import-poly');
         var ptListEl = document.getElementById('zone-pt-list');
         var polySelEl = document.getElementById('zone-poly-sel');
         var fieldSelEl = document.getElementById('zone-field-sel');
@@ -7953,7 +8005,65 @@
             });
             return opts;
         }
-        function getPolygonLayerOptions() {
+        // ---- v140：任意地区动态空间网格生成器（围绕所选点范围自动生成互不重叠的 3x3 / 2x2 多边形分区） ----
+        function buildAutoGridPolygons(chosenPts, rowsN, colsN) {
+            var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, cnt = 0;
+            (chosenPts || []).forEach(function (col) {
+                (col.features || []).forEach(function (f) {
+                    var c = f && f.geometry && f.geometry.coordinates;
+                    if (!Array.isArray(c) || c.length < 2 || !isFinite(c[0]) || !isFinite(c[1])) return;
+                    if (c[0] < minX) minX = c[0];
+                    if (c[0] > maxX) maxX = c[0];
+                    if (c[1] < minY) minY = c[1];
+                    if (c[1] > maxY) maxY = c[1];
+                    cnt++;
+                });
+            });
+            if (!cnt) return [];
+            var spanX = Math.max(0.024, maxX - minX);
+            var spanY = Math.max(0.020, maxY - minY);
+            var padX = spanX * 0.14, padY = spanY * 0.14;
+            var x0 = minX - padX, x1 = maxX + padX;
+            var y0 = minY - padY, y1 = maxY + padY;
+            var dx = (x1 - x0) / colsN, dy = (y1 - y0) / rowsN;
+            var labels3 = [['西北区', '北区', '东北区'], ['西区', '中心区', '东区'], ['西南区', '南区', '东南区']];
+            var labels2 = [['西北片区', '东北片区'], ['西南片区', '东南片区']];
+            var out = [];
+            for (var r = 0; r < rowsN; r++) {
+                // r=0 为最北行，r=rowsN-1 为最南行
+                var topY = y1 - r * dy;
+                var botY = y1 - (r + 1) * dy;
+                for (var cIdx = 0; cIdx < colsN; cIdx++) {
+                    var leftX = x0 + cIdx * dx;
+                    var rightX = x0 + (cIdx + 1) * dx;
+                    var nm = (rowsN === 3 && colsN === 3) ? labels3[r][cIdx]
+                        : ((rowsN === 2 && colsN === 2) ? labels2[r][cIdx] : ('网格 R' + (r + 1) + 'C' + (cIdx + 1)));
+                    out.push({
+                        id: 'grid_' + rowsN + 'x' + colsN + '_' + r + '_' + cIdx,
+                        type: 'Feature',
+                        properties: { name: nm, grid_row: r + 1, grid_col: cIdx + 1 },
+                        geometry: {
+                            type: 'Polygon',
+                            coordinates: [[[leftX, botY], [rightX, botY], [rightX, topY], [leftX, topY], [leftX, botY]]]
+                        }
+                    });
+                }
+            }
+            return out;
+        }
+        function pointsMostlyInChangde(chosenPts) {
+            var total = 0, insideCd = 0;
+            (chosenPts || []).forEach(function (col) {
+                (col.features || []).forEach(function (f) {
+                    var c = f && f.geometry && f.geometry.coordinates;
+                    if (!Array.isArray(c) || c.length < 2) return;
+                    total++;
+                    if (c[0] >= 111.45 && c[0] <= 111.95 && c[1] >= 28.85 && c[1] <= 29.25) insideCd++;
+                });
+            });
+            return total > 0 && (insideCd / total) >= 0.4;
+        }
+        function getPolygonLayerOptions(chosenPts) {
             var opts = [];
             var bySrc = {}, srcOrder = [];
             customFeatures.forEach(function (f) {
@@ -7965,28 +8075,64 @@
             srcOrder.forEach(function (s) {
                 opts.push({
                     id: 'cf_poly:' + s,
-                    label: s + '（' + bySrc[s].length + ' 个区域）',
+                    label: s + '（' + bySrc[s].length + ' 个区域 · 导入面）',
+                    shortName: s.replace(/\.(geojson|json)$/i, ''),
                     features: bySrc[s]
                 });
             });
             opts.push({
+                id: 'auto:grid_3x3',
+                label: '自动空间网格 3×3（9 格 · 适用任意地区）',
+                shortName: '空间网格3x3',
+                isAutoGrid: true, gridRows: 3, gridCols: 3,
+                features: chosenPts ? buildAutoGridPolygons(chosenPts, 3, 3) : [{ properties: { name: '中心区' } }]
+            });
+            opts.push({
+                id: 'auto:grid_2x2',
+                label: '自动空间网格 2×2（4 格 · 适用任意地区）',
+                shortName: '空间网格2x2',
+                isAutoGrid: true, gridRows: 2, gridCols: 2,
+                features: chosenPts ? buildAutoGridPolygons(chosenPts, 2, 2) : [{ properties: { name: '西北片区' } }]
+            });
+            opts.push({
                 id: 'builtin:cd_zones',
-                label: '常德示范区划（' + BUILTIN_ZONES.length + ' 个区域 · 内置含零值区）',
+                label: '常德示范区划（' + BUILTIN_ZONES.length + ' 个区域 · 内置示范）',
+                shortName: '常德示范区划',
                 features: BUILTIN_ZONES
             });
             return opts;
         }
 
         var zs = {
-            selectedPtIds: ['builtin:school', 'builtin:hospital', 'builtin:scenic'],
+            selectedPtIds: [],
             selectedPolyId: '',
             selectedField: 'name',
-            result: null,      // { cols:[{id,label,color}], rows:[{zoneId,name,feat,counts,total}], totalIn, totalOut, totalPts, overlapPts, polyLabel, field }
+            result: null,
             sortCol: 'total',
             sortDir: 'desc',
             activeZoneId: null,
             layerById: {}
         };
+
+        function getVisiblePointIds(ptOpts) {
+            var visIds = [];
+            ptOpts.forEach(function (o) {
+                if (o.id.indexOf('builtin:') === 0) {
+                    var k = o.id.slice(8);
+                    if (layerState[k] && layerState[k].visible && o.features.length) visIds.push(o.id);
+                } else if (o.id.indexOf('cf_src:') === 0) {
+                    if (o.features.some(cfRowVisible)) visIds.push(o.id);
+                }
+            });
+            return visIds;
+        }
+        function pickSmartPolyId(polyOpts, chosenPts) {
+            // 优先用户导入的真实面图层；否则按当前选中点地理范围自动匹配（外地数据默认自动 3x3 网格，常德默认常德示范区划）
+            var imported = polyOpts.find(function (o) { return o.id.indexOf('cf_poly:') === 0; });
+            if (imported) return imported.id;
+            if (!pointsMostlyInChangde(chosenPts)) return 'auto:grid_3x3';
+            return 'builtin:cd_zones';
+        }
 
         function populateFieldSelect(polyOpt) {
             var fields = [];
@@ -8007,9 +8153,13 @@
             }).join('');
         }
 
-        function renderModalOptions() {
+        function renderModalOptions(autoSyncVisible) {
             var ptOpts = getPointLayerOptions();
             var validIds = ptOpts.map(function (o) { return o.id; });
+            if (autoSyncVisible) {
+                var visIds = getVisiblePointIds(ptOpts);
+                if (visIds.length) zs.selectedPtIds = visIds;
+            }
             zs.selectedPtIds = zs.selectedPtIds.filter(function (id) { return validIds.indexOf(id) >= 0; });
             if (!zs.selectedPtIds.length && ptOpts.length) {
                 zs.selectedPtIds = ptOpts.slice(0, 3).map(function (o) { return o.id; });
@@ -8023,9 +8173,13 @@
                     '<span class="zone-pt-cnt">' + o.features.length + ' 条</span></span></label>';
             }).join('');
 
-            var polyOpts = getPolygonLayerOptions();
-            if (!polyOpts.some(function (o) { return o.id === zs.selectedPolyId; })) {
-                zs.selectedPolyId = polyOpts[0] ? polyOpts[0].id : '';
+            var chosenPts = ptOpts.filter(function (o) { return zs.selectedPtIds.indexOf(o.id) >= 0; });
+            var polyOpts = getPolygonLayerOptions(chosenPts);
+            var smartId = pickSmartPolyId(polyOpts, chosenPts);
+            if (autoSyncVisible || !polyOpts.some(function (o) { return o.id === zs.selectedPolyId; })) {
+                zs.selectedPolyId = smartId;
+            } else if (zs.selectedPolyId === 'builtin:cd_zones' && !pointsMostlyInChangde(chosenPts)) {
+                zs.selectedPolyId = smartId;
             }
             polySelEl.innerHTML = polyOpts.map(function (o) {
                 return '<option value="' + esc(o.id) + '"' + (o.id === zs.selectedPolyId ? ' selected' : '') + '>' + esc(o.label) + '</option>';
@@ -8035,7 +8189,7 @@
         }
 
         function openModal() {
-            renderModalOptions();
+            renderModalOptions(true);
             modalBg.hidden = false;
         }
         function closeModal() {
@@ -8200,13 +8354,13 @@
         function runSummarize(opts) {
             opts = opts || {};
             var ptOpts = getPointLayerOptions();
-            var polyOpts = getPolygonLayerOptions();
             var ptIds = Array.isArray(opts.ptIds) && opts.ptIds.length ? opts.ptIds : zs.selectedPtIds;
-            var polyId = opts.polyId || zs.selectedPolyId || (polyOpts[0] && polyOpts[0].id);
-            var field = opts.field || zs.selectedField || 'name';
-
             var chosenPts = ptOpts.filter(function (o) { return ptIds.indexOf(o.id) >= 0; });
             if (!chosenPts.length) { toast('请至少选择一个点要素图层', true); return null; }
+
+            var polyOpts = getPolygonLayerOptions(chosenPts);
+            var polyId = opts.polyId || zs.selectedPolyId || pickSmartPolyId(polyOpts, chosenPts);
+            var field = opts.field || zs.selectedField || 'name';
             var chosenPoly = polyOpts.find(function (o) { return o.id === polyId; });
             if (!chosenPoly || !chosenPoly.features.length) { toast('未找到有效的区域面图层', true); return null; }
 
@@ -8268,6 +8422,7 @@
                 totalPts: totalPts,
                 overlapPts: overlapPts,
                 polyLabel: chosenPoly.label,
+                shortName: chosenPoly.shortName || '区域汇总',
                 field: field
             };
             zs.activeZoneId = null;
@@ -8275,6 +8430,14 @@
             renderZoneTable();
             closeModal();
             if (window.__spatial && window.__spatial.open) window.__spatial.open('zone');
+            // v140：自动聚焦到刚生成的汇总区域范围（导入长沙等外地数据时立刻展示当地分级设色图）
+            try {
+                var allBounds = L.latLngBounds([]);
+                Object.keys(zs.layerById).forEach(function (zid) {
+                    if (zs.layerById[zid] && zs.layerById[zid].getBounds) allBounds.extend(zs.layerById[zid].getBounds());
+                });
+                if (allBounds.isValid()) map.fitBounds(allBounds, { padding: [55, 55], maxZoom: 14, animate: false });
+            } catch (e) { }
             if (!opts.silent) {
                 toast('区域汇总完成：' + rows.length + ' 个区域共计入 ' + totalIn + ' 个设施（区域外 ' + totalOut + ' 个）');
             }
@@ -8319,7 +8482,8 @@
             var blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
             var a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
-            a.download = '常德区域设施汇总_' + res.rows.length + '区.csv';
+            var safeNm = String(res.shortName || '区域汇总').replace(/[\\/:*?"<>|]+/g, '_');
+            a.download = safeNm + '_设施汇总_' + res.rows.length + '区.csv';
             document.body.appendChild(a); a.click(); a.remove();
             setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
             toast('已导出区域汇总表 CSV');
@@ -8337,6 +8501,12 @@
             var card = cb.closest('.zone-pt-card');
             if (card) card.classList.toggle('checked', cb.checked);
             zs.selectedPtIds = Array.prototype.slice.call(ptListEl.querySelectorAll('input[type="checkbox"]:checked')).map(function (el) { return el.value; });
+            renderModalOptions(false);
+        });
+        if (importPolyBtn) importPolyBtn.addEventListener('click', function () {
+            var fileInp = document.getElementById('mark-file');
+            if (fileInp) fileInp.click();
+            else toast('请通过左侧图层管理「导入」按钮导入区域面 GeoJSON', true);
         });
         polySelEl.addEventListener('change', function () {
             zs.selectedPolyId = this.value;
@@ -8384,7 +8554,7 @@
             syncCrs: function () { if (zs.result) renderZoneMapLayers(); },
             syncTheme: function () { if (zs.result) refreshZoneStyles(); },
             onDataChange: function () {
-                if (!modalBg.hidden) renderModalOptions();
+                if (!modalBg.hidden) renderModalOptions(true);
             },
             getState: function () {
                 return {

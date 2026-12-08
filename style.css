@@ -4936,6 +4936,7 @@ body.labels-off .leaflet-tooltip.zone-label { display: none !important; }
     border-bottom: 1px solid rgba(148, 163, 184, .2);
 }
 .zone-modal-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 11px; max-height: 70dvh; overflow-y: auto; }
+.zone-poly-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .zone-pt-list { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .zone-pt-card {
     display: flex; align-items: center; gap: 7px;
