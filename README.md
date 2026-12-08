@@ -7,7 +7,7 @@
 | 作品 | 常德市城市公共服务 WebGIS 系统（WebGIS 开发课程作业） |
 | 作者 | 佘磊　学号 202412040132　班级 地信24101 |
 | 线上地址 | https://sl1122.github.io/changde-webgis/ |
-| 当前版本 | **v140**（代码基线基于 v139 `09c8102` 全面去硬编码：任意地区动态 3×3/2×2 空间网格汇总 + 弹窗一键导入面 + 活跃导入图层智能自适应） |
+| 当前版本 | **v141**（代码基线基于 v140 `c333039` 优化：彻底修复清除分析残留与 Leaflet 标签 DOM 残影 + 全 6 套材质包清透分级设色与动态色阶图例条） |
 | 仓库 | https://github.com/sl1122/changde-webgis.git ，分支 `main`；本地 commit + push 即上线 GitHub Pages |
 | 课程笔记（语雀，需登录） | 总笔记（作业任务与历次迭代语境）：https://www.yuque.com/u55073446/hwc5ho/lr0ut03vgnvtp0rr?singleDoc ；第 13 节：https://www.yuque.com/u55073446/hwc5ho/qgfom6puvqnkv7yq?singleDoc ；第 14 节：https://www.yuque.com/u55073446/hwc5ho/twgenhbxmce7adek ；第 15 节：https://www.yuque.com/u55073446/hwc5ho/ivwgnov43ddqnklg ；第 16 节：https://www.yuque.com/u55073446/hwc5ho/cex0v9wxgsa8dgqm?singleDoc ；第 17 节：https://www.yuque.com/u55073446/hwc5ho/az24ddgh4yduw0l4?singleDoc ；第 18 节：https://www.yuque.com/u55073446/hwc5ho/go9f6lprm67hv1l7?singleDoc |
 | 技术栈 | 原生 HTML/CSS/JS 三文件，无构建、无框架；地图引擎 Leaflet 1.9.4 + leaflet.markercluster 1.5.3（jsDelivr CDN）；字体自托管 `fonts/` |
