@@ -2854,6 +2854,13 @@
     // ---------------- 13.5 更新日志（点击顶部版本号打开） ----------------
     var CHANGELOG = [
         {
+            v: 'v141', t: '修复「清除分析」残留区域汇总图层 + 全面升级 6 套材质包分级设色美学与图例色阶条',
+            pts: [
+                '根治「清除分析」残留：面板底部 `#sp-clear` 与悬浮球 `#btn-spatial-clear` 统一联动清除按位置选择、缓冲区、区域汇总图层与结果表、属性表临时距离列/高亮、图表联选状态及打开的 Popup，一键彻底归零',
+                '全面升级 6 套材质包区域分级设色方案：纸笺主题升级国画青绿山水（竹青→苍绿→石绿→深黛青）冷暖互补告别暗沉泥棕；桃花/桂花/绿叶/玫瑰/夜间各配专属清透 5 档制图色阶（0 值极浅透明虚线边框不糊底图），右侧汇总表同步新增动态分级色阶图例条'
+            ]
+        },
+        {
             v: 'v140', t: '全站去硬编码重构：任意地区导入数据自适应引擎（动态空间网格汇总 + 活跃图层智能感知）',
             pts: [
                 '区域汇总彻底解除常德硬编码：新增「按当前点范围自动生成 3×3 / 2×2 空间网格」通用分区引擎，并支持弹窗内一键「+ 导入区域面 GeoJSON」；打开弹窗时自动感知当前可见点图层，若所选点位于常德以外（如长沙/武汉等任意城市）且尚未导入当地面图层，自动切到当地动态空间网格并聚焦视图，绝不再用常德边界去套外地数据',
@@ -6826,10 +6833,17 @@
             sp.activeAnalysis = null;
             sp.lastResult = null;
             renderStats();
+            if (window.__zoneSum && window.__zoneSum.clearResult) {
+                window.__zoneSum.clearResult(true);
+            }
+            if (window.__vizChart && window.__vizChart.clearChartSel) {
+                window.__vizChart.clearChartSel();
+            }
             if (window.__attrTable && window.__attrTable.clearSpatialDist) {
                 window.__attrTable.clearSpatialDist();
             }
-            if (!silent) toast('已清空空间分析图形与结果');
+            try { map.closePopup(); } catch (e) { }
+            if (!silent) toast('已清空全部空间分析、缓冲区与区域汇总结果');
         }
 
         // ---- UI 事件绑定 ----
@@ -7851,6 +7865,9 @@
         var exportCsvBtn = document.getElementById('zone-export-csv');
         var clearResBtn = document.getElementById('zone-clear-res');
         var summaryBar = document.getElementById('zone-summary-bar');
+        var rampBar = document.getElementById('zone-ramp-bar');
+        var rampGrad = document.getElementById('zone-ramp-grad');
+        var rampMaxEl = document.getElementById('zone-ramp-max');
         var overlapWarn = document.getElementById('zone-overlap-warn');
         var theadEl = document.getElementById('zone-thead');
         var tbodyEl = document.getElementById('zone-tbody');
@@ -8196,31 +8213,81 @@
             modalBg.hidden = true;
         }
 
-        // ---- 挑战 1：分级设色颜色计算（随 6 套材质包动态协调） ----
-        function choroplethStyle(total, maxTotal, isSelected) {
+        // ---- 挑战 1 + v141 美学升级：6 套材质包专属 5 档清透分级设色（0 值淡底虚线不糊底图，纸笺用国画青绿山水） ----
+        function choroplethRamp() {
             var cls = document.body.classList;
-            var ratio = maxTotal > 0 ? Math.min(1, total / maxTotal) : 0;
-            var fillColor, strokeColor, fillOpacity;
             if (cls.contains('theme-paper')) {
-                strokeColor = isSelected ? '#5c1908' : '#7d6a4f';
-                fillColor = total === 0 ? '#e7dfd1' : (ratio < 0.34 ? '#e7c9a9' : (ratio < 0.67 ? '#c27849' : '#9a3412'));
-                fillOpacity = total === 0 ? 0.24 : (0.28 + ratio * 0.36);
-            } else if (cls.contains('theme-night')) {
-                strokeColor = isSelected ? '#fbbf24' : '#818cf8';
-                fillColor = total === 0 ? '#334155' : (ratio < 0.34 ? '#312e81' : (ratio < 0.67 ? '#4f46e5' : '#818cf8'));
-                fillOpacity = total === 0 ? 0.22 : (0.28 + ratio * 0.38);
-            } else {
-                var acc = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#b5495b';
-                strokeColor = isSelected ? '#0f172a' : acc;
-                fillColor = total === 0 ? '#cbd5e1' : acc;
-                fillOpacity = total === 0 ? 0.16 : (0.14 + ratio * 0.44);
+                return {
+                    zeroFill: '#f5f0e6', zeroStroke: '#9aa8a1', stroke: '#2c6b64', selStroke: '#143d39',
+                    stops: ['#cde2d6', '#8ab8a8', '#3d8b7d', '#1f5f5b'],
+                    badge: '#1f5f5b'
+                };
             }
+            if (cls.contains('theme-night')) {
+                return {
+                    zeroFill: '#1e293b', zeroStroke: '#475569', stroke: '#6366f1', selStroke: '#fbbf24',
+                    stops: ['#1d4ed8', '#4f46e5', '#06b6d4', '#f59e0b'],
+                    badge: '#6366f1'
+                };
+            }
+            if (cls.contains('theme-osmanthus')) {
+                return {
+                    zeroFill: '#fffbeb', zeroStroke: '#d6c5a3', stroke: '#b45309', selStroke: '#78350f',
+                    stops: ['#fde68a', '#fbbf24', '#f59e0b', '#b45309'],
+                    badge: '#b45309'
+                };
+            }
+            if (cls.contains('theme-leaf')) {
+                return {
+                    zeroFill: '#f0fdf4', zeroStroke: '#a7c9b8', stroke: '#047857', selStroke: '#064e3b',
+                    stops: ['#bbf7d0', '#4ade80', '#10b981', '#047857'],
+                    badge: '#047857'
+                };
+            }
+            if (cls.contains('theme-rose')) {
+                return {
+                    zeroFill: '#fff1f2', zeroStroke: '#d6b4bc', stroke: '#be123c', selStroke: '#881337',
+                    stops: ['#fecdd3', '#fb7185', '#e11d48', '#9f1239'],
+                    badge: '#be123c'
+                };
+            }
+            // 默认桃花玻璃：清透樱粉 → 绯梅，柔和不压底图
             return {
-                color: strokeColor,
-                weight: isSelected ? 3.2 : 1.8,
-                opacity: isSelected ? 1 : 0.85,
-                fillColor: fillColor,
-                fillOpacity: isSelected ? Math.min(0.72, fillOpacity + 0.12) : fillOpacity
+                zeroFill: '#f8fafc', zeroStroke: '#cbd5e1', stroke: '#be185d', selStroke: '#500724',
+                stops: ['#fbcfe8', '#f472b6', '#db2777', '#9d174d'],
+                badge: '#be185d'
+            };
+        }
+        function syncZoneRampUi(maxTotal) {
+            if (!rampBar || !rampGrad) return;
+            if (!zs.result) { rampBar.hidden = true; return; }
+            var r = choroplethRamp();
+            rampGrad.style.background = 'linear-gradient(90deg, ' + r.zeroFill + ' 0%, ' + r.stops.join(', ') + ')';
+            if (rampMaxEl) rampMaxEl.textContent = (maxTotal || 0) + ' 个';
+            rampBar.hidden = false;
+        }
+        function choroplethStyle(total, maxTotal, isSelected) {
+            var r = choroplethRamp();
+            if (total <= 0) {
+                return {
+                    color: isSelected ? r.selStroke : r.zeroStroke,
+                    weight: isSelected ? 2.8 : 1.3,
+                    dashArray: isSelected ? null : '4 4',
+                    opacity: isSelected ? 0.95 : 0.72,
+                    fillColor: r.zeroFill,
+                    fillOpacity: isSelected ? 0.24 : 0.10
+                };
+            }
+            var ratio = maxTotal > 0 ? Math.min(1, total / maxTotal) : 0;
+            var idx = ratio <= 0.25 ? 0 : (ratio <= 0.55 ? 1 : (ratio <= 0.82 ? 2 : 3));
+            var baseOp = 0.22 + idx * 0.095;
+            return {
+                color: isSelected ? r.selStroke : r.stroke,
+                weight: isSelected ? 3.2 : 1.6,
+                dashArray: null,
+                opacity: isSelected ? 1 : 0.82,
+                fillColor: r.stops[idx],
+                fillOpacity: isSelected ? Math.min(0.64, baseOp + 0.14) : baseOp
             };
         }
 
@@ -8243,13 +8310,20 @@
                 '</div>';
         }
 
+        function purgeZoneLabelDom() {
+            Array.prototype.forEach.call(document.querySelectorAll('.leaflet-tooltip.zone-label'), function (n) {
+                if (n.parentNode) n.parentNode.removeChild(n);
+            });
+        }
         function renderZoneMapLayers() {
+            purgeZoneLabelDom();
             zoneLayer.clearLayers();
             zs.layerById = {};
             var res = zs.result;
             if (!res || !res.rows.length) return;
             var maxTotal = 0;
             res.rows.forEach(function (r) { if (r.total > maxTotal) maxTotal = r.total; });
+            syncZoneRampUi(maxTotal);
 
             res.rows.forEach(function (row) {
                 var polys = geomRingsList(row.feat.geometry);
@@ -8290,13 +8364,15 @@
 
         function refreshZoneStyles() {
             var res = zs.result;
-            if (!res) return;
+            if (!res) { syncZoneRampUi(0); return; }
             var maxTotal = 0;
             res.rows.forEach(function (r) { if (r.total > maxTotal) maxTotal = r.total; });
+            syncZoneRampUi(maxTotal);
             res.rows.forEach(function (row) {
                 var lyr = zs.layerById[row.zoneId];
                 if (lyr && lyr.setStyle) lyr.setStyle(choroplethStyle(row.total, maxTotal, zs.activeZoneId === row.zoneId));
             });
+            syncZoneRampUi(maxTotal);
         }
 
         function renderZoneTable() {
@@ -8460,11 +8536,14 @@
         }
 
         function clearResult(silent) {
+            purgeZoneLabelDom();
             zoneLayer.clearLayers();
             zs.layerById = {};
             zs.result = null;
             zs.activeZoneId = null;
+            syncZoneRampUi(0);
             renderZoneTable();
+            try { map.closePopup(); } catch (e) { }
             if (!silent) toast('已清除区域汇总临时结果与标注（业务数据不受影响）');
         }
 

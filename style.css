@@ -4848,6 +4848,15 @@ body.theme-paper .sp-sum-row.active { background: var(--paper-2); border-color: 
 
 .zone-ops-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .zone-ops-bar .attr-chip.primary { flex: 1; text-align: center; }
+.zone-ramp-bar {
+    display: flex; align-items: center; gap: 8px;
+    padding: 4px 8px; border-radius: 7px;
+    background: rgba(255, 255, 255, .55);
+    border: 1px solid rgba(148, 163, 184, .2);
+}
+.zone-ramp-bar[hidden] { display: none !important; }
+.zone-ramp-txt { font-size: 10.5px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.zone-ramp-grad { flex: 1; height: 7px; border-radius: 999px; border: 1px solid rgba(15, 23, 42, .1); }
 .zone-warn {
     font-size: 11px; line-height: 1.4; padding: 6px 8px; border-radius: 7px;
     color: #9a3412; background: rgba(251, 146, 60, .16);
@@ -4880,20 +4889,26 @@ body.theme-paper .sp-sum-row.active { background: var(--paper-2); border-color: 
 
 /* 地图区域标注徽标 */
 .leaflet-tooltip.zone-label {
-    background: rgba(255, 255, 255, .88);
-    border: 1px solid color-mix(in srgb, var(--accent, var(--plum)) 42%, transparent);
+    z-index: 650 !important;
+    background: rgba(255, 255, 255, .92);
+    border: 1px solid rgba(15, 23, 42, .16);
     border-radius: 999px;
-    padding: 2px 8px;
-    font-size: 11px; font-weight: 700; color: var(--text);
+    padding: 2px 7px;
+    font-size: 11px; font-weight: 700; color: #1e293b;
     box-shadow: 0 2px 8px rgba(15, 23, 42, .14);
     white-space: nowrap;
 }
 .leaflet-tooltip.zone-label::before { display: none; }
 .zone-label-cnt {
     display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 999px;
-    background: var(--accent, var(--plum)); color: #fff; font-size: 10.5px;
+    background: #1f5f5b; color: #fff; font-size: 10px; font-weight: 700;
 }
 .zone-label-cnt.zero { background: #94a3b8; }
+body.theme-paper .zone-ramp-bar { background: var(--paper-2); border-color: var(--rule); border-radius: 2px; }
+body.theme-paper .leaflet-tooltip.zone-label { background: rgba(250, 246, 236, .95); color: #1f3a38; border-color: rgba(31, 95, 91, .35); border-radius: 3px; }
+body.theme-night .zone-ramp-bar { background: rgba(15, 22, 40, .82); border-color: #334155; }
+body.theme-night .zone-ramp-txt { color: #cbd5e1; }
+body.theme-night .zone-label-cnt { background: #6366f1; }
 body.labels-off .leaflet-tooltip.zone-label { display: none !important; }
 
 /* 区域 Popup 迷你柱状图（挑战 3） */
