@@ -5288,3 +5288,9 @@ body.theme-night .ly-field label, body.theme-night .ly-chk-row { color: #cbd5e1;
     body.layout-printing .ly-el.selected,
     body.layout-printing .ly-el.map-pan-active { outline: none !important; }
 }
+
+/* v143 高清无损图片导出弹窗补充样式 */
+.ly-img-modal { max-width: 450px; }
+.ly-img-el-list { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; max-height: 112px; overflow-y: auto; padding: 6px 8px; border-radius: 7px; border: 1px solid rgba(148, 163, 184, .24); background: rgba(248, 250, 252, .7); }
+.ly-input { width: 100%; box-sizing: border-box; padding: 5px 8px; border-radius: 7px; border: 1px solid rgba(148, 163, 184, .34); font-size: 12px; font-family: inherit; background: #fff; color: #1e293b; }
+body.theme-night .ly-img-el-list, body.theme-night .ly-input { background: #0f1628; border-color: #334155; color: #eef2ff; }

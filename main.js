@@ -2854,6 +2854,13 @@
     // ---------------- 13.5 更新日志（点击顶部版本号打开） ----------------
     var CHANGELOG = [
         {
+            v: 'v143', t: '专题出图新增真 600 DPI 无损图片导出（写入 PNG pHYs 元数据）、选择性输出与一键复制到剪贴板',
+            pts: [
+                '真 600 DPI 印刷级矢量原生合成引擎：支持 600 DPI（A4 横向 7016×4961 px）/ 300 DPI / 150 DPI 离屏矢量高清重绘，并向 PNG 二进制头写入标准 pHYs 物理像素密度块（23622 px/m = 真 600 DPI），插进 Word / Photoshop / 投稿系统直接识别为 600 DPI；导出后立即释放大画布显存防卡死',
+                '选择性输出与免打印一键复制：支持「整页 A4 专题图」「仅主地图框（无白边纯净插图）」「按需勾选元素（临时过滤不改画布）」三种范围，支持 PNG（可选透明背景）/ JPEG / WebP 下载及一键写入系统剪贴板直接 Ctrl+V 粘贴；在线瓦片合规开启 CORS 检测，遇到未开放 CORS 的瓦片源自动安全降级为纯净矢量底图并提示'
+            ]
+        },
+        {
             v: 'v142', t: '新增第 19 节「独立地图布局与 A4 专题地图出图工作台」+ 全部 7 项自主优化挑战',
             pts: [
                 '独立 5 区地图布局工作台（顶部工具栏 / 左侧制图设置 / 中间毫米级 A4 纸张 / 右侧元素管理 / 元素属性面板），悬浮球「数据与工具」组对称扩容至 20 钮（新增「专题出图」「A4预览」）；布局地图完全独立运行，退出后零损耗恢复原 WebGIS 视图与第 1~18 节全部功能',
@@ -8683,7 +8690,21 @@
         var zoomValEl = document.getElementById('ly-zoom-val');
         var previewBtn = document.getElementById('ly-preview-btn');
         var exitPreviewBtn = document.getElementById('ly-exit-preview');
+        var exportImgBtn = document.getElementById('ly-export-img-btn');
         var printBtn = document.getElementById('ly-print-btn');
+        var imgModalBg = document.getElementById('ly-img-modal-bg');
+        var imgCloseBtn = document.getElementById('ly-img-close');
+        var imgScopeSel = document.getElementById('ly-img-scope');
+        var imgElWrap = document.getElementById('ly-img-el-wrap');
+        var imgElList = document.getElementById('ly-img-el-list');
+        var imgDpiSel = document.getElementById('ly-img-dpi');
+        var imgFmtSel = document.getElementById('ly-img-fmt');
+        var imgNameInp = document.getElementById('ly-img-name');
+        var imgTransChk = document.getElementById('ly-img-trans');
+        var imgTransWrap = document.getElementById('ly-img-trans-wrap');
+        var imgMetaEl = document.getElementById('ly-img-meta');
+        var imgCopyBtn = document.getElementById('ly-img-copy');
+        var imgDownloadBtn = document.getElementById('ly-img-download');
 
         var mapModeEditBtn = document.getElementById('ly-mapmode-edit');
         var mapModePanBtn = document.getElementById('ly-mapmode-pan');
@@ -9044,7 +9065,8 @@
                 var t = TILE_CHAIN[ly.basemapIdx];
                 lyTile = L.tileLayer(t.url, {
                     maxZoom: t.maxZoom || 20, maxNativeZoom: t.maxZoom || 20,
-                    subdomains: t.subs || '1234', attribution: ''
+                    subdomains: t.subs || '1234', attribution: '',
+                    crossOrigin: 'anonymous'
                 }).addTo(lyMap);
             }
             renderLayoutDataLayers();
@@ -9819,10 +9841,557 @@
             }
         });
 
+        // ---- 9. v143：真 600 DPI 离屏矢量原生合成引擎 + PNG pHYs 二进制元数据注入 + 选择性输出与一键复制 ----
+        var CRC32_TABLE = (function () {
+            var tbl = new Uint32Array(256);
+            for (var n = 0; n < 256; n++) {
+                var c = n;
+                for (var k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+                tbl[n] = c >>> 0;
+            }
+            return tbl;
+        })();
+        function crc32Bytes(buf, start, len) {
+            var c = 0xffffffff;
+            for (var i = 0; i < len; i++) c = CRC32_TABLE[(c ^ buf[start + i]) & 0xff] ^ (c >>> 8);
+            return (c ^ 0xffffffff) >>> 0;
+        }
+        // 在 PNG IHDR 块（8 + 25 = 33 字节）后精准插入 pHYs 块（写入真实物理分辨率，600 DPI = 23622 px/m）
+        function injectPngDpi(arrayBuf, dpi) {
+            var src = new Uint8Array(arrayBuf);
+            if (src.length < 33 || src[0] !== 0x89 || src[1] !== 0x50 || src[2] !== 0x4e || src[3] !== 0x47) return src;
+            var ppm = Math.round((dpi || 600) / 0.0254);
+            var phys = new Uint8Array(21); // 4(len=9) + 4('pHYs') + 9(data) + 4(crc)
+            var dv = new DataView(phys.buffer);
+            dv.setUint32(0, 9);
+            phys[4] = 0x70; phys[5] = 0x48; phys[6] = 0x59; phys[7] = 0x73; // 'pHYs'
+            dv.setUint32(8, ppm);
+            dv.setUint32(12, ppm);
+            phys[16] = 1; // unit = meter
+            dv.setUint32(17, crc32Bytes(phys, 4, 13));
+            var out = new Uint8Array(src.length + phys.length);
+            out.set(src.subarray(0, 33), 0);
+            out.set(phys, 33);
+            out.set(src.subarray(33), 33 + phys.length);
+            return out;
+        }
+
+        function drawNorthVector(ctx, style, color, x, y, w, h) {
+            ctx.save();
+            ctx.translate(x, y);
+            var sx = w / 60, sy = h / 72;
+            ctx.scale(sx, sy);
+            ctx.fillStyle = color;
+            ctx.strokeStyle = color;
+            ctx.font = '800 14px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('N', 30, 10);
+            if (style === 'compass') {
+                ctx.lineWidth = 1.6;
+                ctx.beginPath(); ctx.arc(30, 43, 21, 0, Math.PI * 2); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(30, 22); ctx.lineTo(36, 43); ctx.lineTo(30, 39); ctx.closePath(); ctx.fill();
+                ctx.beginPath(); ctx.moveTo(30, 22); ctx.lineTo(24, 43); ctx.lineTo(30, 39); ctx.closePath(); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(30, 64); ctx.lineTo(36, 43); ctx.lineTo(30, 47); ctx.closePath(); ctx.stroke();
+                ctx.globalAlpha = 0.35;
+                ctx.beginPath(); ctx.moveTo(30, 64); ctx.lineTo(24, 43); ctx.lineTo(30, 47); ctx.closePath(); ctx.fill();
+            } else if (style === 'minimal') {
+                ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+                ctx.beginPath(); ctx.moveTo(30, 22); ctx.lineTo(30, 64); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(20, 34); ctx.lineTo(30, 22); ctx.lineTo(40, 34); ctx.stroke();
+            } else {
+                ctx.lineWidth = 1.8;
+                ctx.beginPath(); ctx.moveTo(30, 20); ctx.lineTo(42, 62); ctx.lineTo(30, 52); ctx.closePath(); ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath(); ctx.moveTo(30, 20); ctx.lineTo(18, 62); ctx.lineTo(30, 52); ctx.closePath(); ctx.fill(); ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function renderLayoutToCanvas(opts) {
+            opts = opts || {};
+            var dpi = Number(opts.dpi) || 600;
+            var scope = opts.scope || 'page'; // 'page' | 'map' | 'custom'
+            var transparent = !!opts.transparent && (opts.format === 'image/png');
+            var pxPerMm = dpi / 25.4;
+            var k = pxPerMm / MM_TO_PX; // 相对 96dpi 屏幕像素的矢量高清倍率（600 DPI 时 k = 6.25）
+            var ps = paperSizeMm();
+            var mapObj = ly.elements.find(function (e) { return e.type === 'map'; });
+
+            var originXMm = 0, originYMm = 0, outWMm = ps.w, outHMm = ps.h;
+            if (scope === 'map' && mapObj) {
+                originXMm = mapObj.x; originYMm = mapObj.y; outWMm = mapObj.w; outHMm = mapObj.h;
+            }
+            var cw = Math.max(16, Math.round(outWMm * pxPerMm));
+            var ch = Math.max(16, Math.round(outHMm * pxPerMm));
+            var canvas = document.createElement('canvas');
+            canvas.width = cw; canvas.height = ch;
+            var ctx = canvas.getContext('2d');
+            if (!transparent) {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, cw, ch);
+            }
+
+            var includeIds = opts.includeIds || null;
+            var els = ly.elements.slice().sort(function (a, b) { return (a.z || 0) - (b.z || 0); }).filter(function (el) {
+                if (!el.visible) return false;
+                if (scope === 'map') return el.type === 'map';
+                if (scope === 'custom' && includeIds) return !!includeIds[el.id];
+                return true;
+            });
+
+            var corsSkipped = false;
+            els.forEach(function (el) {
+                var ex = (el.x - originXMm) * pxPerMm;
+                var ey = (el.y - originYMm) * pxPerMm;
+                var ew = el.w * pxPerMm;
+                var eh = el.h * pxPerMm;
+
+                if (el.type === 'border') {
+                    ctx.save();
+                    ctx.strokeStyle = el.borderColor || '#334155';
+                    var bw = Math.max(1, (el.borderWidth || 1.5) * k);
+                    if (el.borderStyle === 'double') {
+                        ctx.lineWidth = Math.max(1, bw * 0.42);
+                        ctx.strokeRect(ex + bw * 0.25, ey + bw * 0.25, ew - bw * 0.5, eh - bw * 0.5);
+                        var gap = Math.max(2 * k, bw * 1.15);
+                        ctx.strokeRect(ex + gap, ey + gap, ew - gap * 2, eh - gap * 2);
+                    } else {
+                        ctx.lineWidth = bw;
+                        ctx.strokeRect(ex + bw / 2, ey + bw / 2, ew - bw, eh - bw);
+                    }
+                    ctx.restore();
+                    return;
+                }
+
+                if (el.type === 'map' && lyMap) {
+                    ctx.save();
+                    ctx.beginPath(); ctx.rect(ex, ey, ew, eh); ctx.clip();
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.fillRect(ex, ey, ew, eh);
+
+                    var sz = lyMap.getSize();
+                    var sx = ew / (sz.x || 1), sy = eh / (sz.y || 1);
+
+                    // 1) 合规绘制已加载且支持 CORS 的底图瓦片（未开放 CORS 时安全跳过不污染整图）
+                    if (ly.basemapIdx >= 0) {
+                        var mapDom = lyMap.getContainer();
+                        var mapRect = mapDom.getBoundingClientRect();
+                        var tiles = mapDom.querySelectorAll('img.leaflet-tile-loaded');
+                        for (var ti = 0; ti < tiles.length; ti++) {
+                            var img = tiles[ti];
+                            if (!img.complete || !img.naturalWidth) continue;
+                            try {
+                                // 先用 1x1 临时画布探测是否跨域污染，严禁污染主 600DPI 画布
+                                var probe = document.createElement('canvas'); probe.width = probe.height = 1;
+                                var pctx = probe.getContext('2d');
+                                pctx.drawImage(img, 0, 0, 1, 1);
+                                pctx.getImageData(0, 0, 1, 1);
+                                var tr = img.getBoundingClientRect();
+                                var tx = ex + ((tr.left - mapRect.left) / (mapRect.width || 1)) * ew;
+                                var ty = ey + ((tr.top - mapRect.top) / (mapRect.height || 1)) * eh;
+                                var tw = (tr.width / (mapRect.width || 1)) * ew;
+                                var th = (tr.height / (mapRect.height || 1)) * eh;
+                                ctx.drawImage(img, tx, ty, tw, th);
+                            } catch (eCors) {
+                                corsSkipped = true;
+                            }
+                        }
+                    }
+
+                    // 2) 高 DPI 原生矢量绘制业务图层（区域汇总分级 / 热力 / 道路 / 面 / 点）
+                    var layers = availableDataLayers().filter(function (l) { return ly.layerIds[l.id]; });
+                    if (ly.thematicMode === 'zone' && window.__zoneSum && window.__zoneSum.getState) {
+                        var zSt = window.__zoneSum.getState();
+                        if (zSt.hasResult && zSt.result) {
+                            var maxT = Math.max.apply(null, zSt.result.rows.map(function (r) { return r.total; }).concat([1]));
+                            var zOpts = window.__zoneSum.getPolygonLayerOptions();
+                            var allFeats = [];
+                            zOpts.forEach(function (o) { (o.features || []).forEach(function (f) { allFeats.push(f); }); });
+                            var stops = ['#cde2d6', '#8ab8a8', '#3d8b7d', '#1f5f5b'];
+                            zSt.result.rows.forEach(function (row) {
+                                var feat = allFeats.find(function (f) { return String(f.id) === row.zoneId || (f.properties && f.properties.name === row.name); });
+                                if (!feat || !feat.geometry) return;
+                                var polys = feat.geometry.type === 'MultiPolygon' ? feat.geometry.coordinates : [feat.geometry.coordinates];
+                                var ratio = row.total / maxT;
+                                var col = row.total === 0 ? '#f5f0e6' : stops[ratio <= 0.25 ? 0 : (ratio <= 0.55 ? 1 : (ratio <= 0.82 ? 2 : 3))];
+                                ctx.save();
+                                ctx.beginPath();
+                                polys.forEach(function (rings) {
+                                    rings.forEach(function (rg) {
+                                        rg.forEach(function (c, i) {
+                                            var p = lyMap.latLngToContainerPoint(lyToCoord(c));
+                                            if (i === 0) ctx.moveTo(ex + p.x * sx, ey + p.y * sy);
+                                            else ctx.lineTo(ex + p.x * sx, ey + p.y * sy);
+                                        });
+                                        ctx.closePath();
+                                    });
+                                });
+                                ctx.fillStyle = col;
+                                ctx.globalAlpha = row.total === 0 ? 0.14 : (0.28 + ratio * 0.34);
+                                ctx.fill('evenodd');
+                                ctx.globalAlpha = 0.85;
+                                ctx.strokeStyle = '#1f5f5b';
+                                ctx.lineWidth = 1.5 * k;
+                                ctx.stroke();
+                                ctx.restore();
+                            });
+                        }
+                    }
+
+                    if (ly.thematicMode === 'heat' && lyHeatCanvas && lyHeatCanvas.width > 0) {
+                        ctx.save(); ctx.globalAlpha = 0.85;
+                        ctx.drawImage(lyHeatCanvas, ex, ey, ew, eh);
+                        ctx.restore();
+                    }
+
+                    layers.forEach(function (l) {
+                        if (l.geomType === 'poly') {
+                            ctx.save();
+                            ctx.strokeStyle = l.color; ctx.fillStyle = l.color; ctx.lineWidth = 1.6 * k;
+                            l.features.forEach(function (f) {
+                                var pts = cfCoordList(f);
+                                if (pts.length < 3) return;
+                                ctx.beginPath();
+                                pts.forEach(function (c, i) {
+                                    var p = lyMap.latLngToContainerPoint(lyToCoord(c));
+                                    if (i === 0) ctx.moveTo(ex + p.x * sx, ey + p.y * sy);
+                                    else ctx.lineTo(ex + p.x * sx, ey + p.y * sy);
+                                });
+                                ctx.closePath();
+                                ctx.globalAlpha = 0.16; ctx.fill();
+                                ctx.globalAlpha = 0.88; ctx.stroke();
+                            });
+                            ctx.restore();
+                        } else if (l.geomType === 'line') {
+                            ctx.save();
+                            ctx.strokeStyle = l.color; ctx.lineWidth = 2.6 * k; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalAlpha = 0.88;
+                            l.features.forEach(function (f) {
+                                var pts = cfCoordList(f);
+                                if (pts.length < 2) return;
+                                ctx.beginPath();
+                                pts.forEach(function (c, i) {
+                                    var p = lyMap.latLngToContainerPoint(lyToCoord(c));
+                                    if (i === 0) ctx.moveTo(ex + p.x * sx, ey + p.y * sy);
+                                    else ctx.lineTo(ex + p.x * sx, ey + p.y * sy);
+                                });
+                                ctx.stroke();
+                            });
+                            ctx.restore();
+                        } else if (l.geomType === 'point' && ly.thematicMode !== 'heat') {
+                            ctx.save();
+                            var pr = 4.2 * k;
+                            ctx.fillStyle = l.color; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2 * k;
+                            l.features.forEach(function (f) {
+                                var c = f.geometry && f.geometry.coordinates;
+                                if (!Array.isArray(c)) return;
+                                var p = lyMap.latLngToContainerPoint(lyToCoord(c));
+                                var px = ex + p.x * sx, py = ey + p.y * sy;
+                                if (px < ex - pr || px > ex + ew + pr || py < ey - pr || py > ey + eh + pr) return;
+                                ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                            });
+                            ctx.restore();
+                        }
+                    });
+
+                    // 3) 高 DPI 真实几何边界裁剪（Clip）/ 淡化（Mask）与行政边界描边
+                    var clipF = activeClipFeature();
+                    if (clipF && clipF.geometry) {
+                        var polys = clipF.geometry.type === 'MultiPolygon' ? clipF.geometry.coordinates : [clipF.geometry.coordinates];
+                        if (ly.clipMode === 'clip' || ly.clipMode === 'mask') {
+                            ctx.save();
+                            ctx.beginPath();
+                            ctx.rect(ex - 2, ey - 2, ew + 4, eh + 4);
+                            polys.forEach(function (rings) {
+                                rings.forEach(function (rg) {
+                                    rg.forEach(function (c, i) {
+                                        var p = lyMap.latLngToContainerPoint(lyToCoord(c));
+                                        if (i === 0) ctx.moveTo(ex + p.x * sx, ey + p.y * sy);
+                                        else ctx.lineTo(ex + p.x * sx, ey + p.y * sy);
+                                    });
+                                    ctx.closePath();
+                                });
+                            });
+                            ctx.fillStyle = ly.clipMode === 'clip' ? '#ffffff' : 'rgba(255,255,255,0.72)';
+                            ctx.fill('evenodd');
+                            ctx.restore();
+                        }
+                        ctx.save();
+                        ctx.beginPath();
+                        polys.forEach(function (rings) {
+                            rings.forEach(function (rg) {
+                                rg.forEach(function (c, i) {
+                                    var p = lyMap.latLngToContainerPoint(lyToCoord(c));
+                                    if (i === 0) ctx.moveTo(ex + p.x * sx, ey + p.y * sy);
+                                    else ctx.lineTo(ex + p.x * sx, ey + p.y * sy);
+                                });
+                                ctx.closePath();
+                            });
+                        });
+                        ctx.strokeStyle = '#be185d'; ctx.lineWidth = 2.2 * k; ctx.lineJoin = 'round';
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+
+                    ctx.restore();
+                    // 地图框外边线
+                    ctx.save();
+                    ctx.strokeStyle = el.borderColor || '#64748b';
+                    ctx.lineWidth = Math.max(1, (el.borderWidth || 1) * k);
+                    ctx.strokeRect(ex, ey, ew, eh);
+                    ctx.restore();
+                    return;
+                }
+
+                if (el.type === 'title' || el.type === 'source' || el.type === 'text') {
+                    ctx.save();
+                    if (el.bg && el.bg !== 'transparent') {
+                        ctx.fillStyle = el.bg; ctx.fillRect(ex, ey, ew, eh);
+                    }
+                    var fs = (el.fontSize || 12) * k;
+                    var ff = (el.fontFamily && el.fontFamily !== 'inherit') ? el.fontFamily : '"Noto Sans SC", "Microsoft YaHei", sans-serif';
+                    ctx.font = (el.bold ? '700 ' : '400 ') + fs.toFixed(1) + 'px ' + ff;
+                    ctx.fillStyle = el.color || '#0f172a';
+                    ctx.textBaseline = 'middle';
+                    var tx = ex + 6 * k;
+                    if (el.align === 'center') { ctx.textAlign = 'center'; tx = ex + ew / 2; }
+                    else if (el.align === 'right') { ctx.textAlign = 'right'; tx = ex + ew - 6 * k; }
+                    else { ctx.textAlign = 'left'; }
+                    ctx.fillText(String(el.text || ''), tx, ey + eh / 2, ew - 10 * k);
+                    ctx.restore();
+                    return;
+                }
+
+                if (el.type === 'north') {
+                    ctx.save();
+                    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+                    ctx.fillRect(ex, ey, ew, eh);
+                    drawNorthVector(ctx, el.northStyle || 'arrow', el.color || '#0f172a', ex + ew * 0.08, ey + eh * 0.05, ew * 0.84, eh * 0.9);
+                    ctx.restore();
+                    return;
+                }
+
+                if (el.type === 'scalebar') {
+                    var sc = computeRealScale();
+                    ctx.save();
+                    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+                    ctx.strokeStyle = 'rgba(148,163,184,0.45)';
+                    ctx.lineWidth = 1 * k;
+                    ctx.fillRect(ex, ey, ew, eh); ctx.strokeRect(ex, ey, ew, eh);
+                    ctx.fillStyle = '#0f172a';
+                    ctx.font = '700 ' + (10 * k).toFixed(1) + 'px sans-serif';
+                    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                    ctx.fillText('1 : ' + sc.denom.toLocaleString(), ex + ew / 2, ey + eh * 0.24);
+                    var barW = Math.min(ew - 12 * k, sc.barMm * pxPerMm);
+                    var barH = Math.max(3, 5.5 * k);
+                    var bx = ex + (ew - barW) / 2, by = ey + eh * 0.48;
+                    var segW = barW / sc.segs;
+                    for (var si = 0; si < sc.segs; si++) {
+                        ctx.fillStyle = (si % 2 === 0) ? '#0f172a' : '#ffffff';
+                        ctx.fillRect(bx + si * segW, by, segW, barH);
+                    }
+                    ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1 * k;
+                    ctx.strokeRect(bx, by, barW, barH);
+                    ctx.fillStyle = '#334155';
+                    ctx.font = (9.5 * k).toFixed(1) + 'px sans-serif';
+                    ctx.textAlign = 'left'; ctx.fillText('0', bx, by + barH + 7 * k);
+                    ctx.textAlign = 'right'; ctx.fillText(sc.label, bx + barW, by + barH + 7 * k);
+                    ctx.restore();
+                    return;
+                }
+
+                if (el.type === 'legend') {
+                    var legItems = computeLegendItems().filter(function (it) { return !(el.hiddenItems && el.hiddenItems[it.key]); });
+                    ctx.save();
+                    ctx.beginPath(); ctx.rect(ex, ey, ew, eh); ctx.clip();
+                    ctx.fillStyle = 'rgba(255,255,255,0.94)';
+                    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1 * k;
+                    ctx.fillRect(ex, ey, ew, eh); ctx.strokeRect(ex, ey, ew, eh);
+                    var pad = 6 * k;
+                    ctx.fillStyle = '#0f172a';
+                    ctx.font = '700 ' + (11 * k).toFixed(1) + 'px "Noto Sans SC", sans-serif';
+                    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+                    ctx.fillText(el.title || '图例', ex + pad, ey + pad);
+                    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1 * k;
+                    ctx.beginPath(); ctx.moveTo(ex + pad, ey + pad + 14 * k); ctx.lineTo(ex + ew - pad, ey + pad + 14 * k); ctx.stroke();
+
+                    var cols = el.legLayout === 'cols-2' ? 2 : (el.legLayout === 'row-h' ? Math.max(1, Math.min(4, legItems.length)) : 1);
+                    var colW = (ew - pad * 2) / cols;
+                    var rowH = 14 * k;
+                    var startY = ey + pad + 19 * k;
+                    ctx.font = (10 * k).toFixed(1) + 'px "Noto Sans SC", sans-serif';
+                    ctx.textBaseline = 'middle';
+                    legItems.forEach(function (it, idx) {
+                        var cIdx = idx % cols, rIdx = Math.floor(idx / cols);
+                        var ix = ex + pad + cIdx * colW, iy = startY + rIdx * rowH + rowH * 0.4;
+                        if (iy > ey + eh - pad) return;
+                        if (it.kind === 'line') {
+                            ctx.strokeStyle = it.color; ctx.lineWidth = 2.6 * k;
+                            ctx.beginPath(); ctx.moveTo(ix, iy); ctx.lineTo(ix + 12 * k, iy); ctx.stroke();
+                        } else if (it.kind === 'poly') {
+                            ctx.fillStyle = it.color + '33'; ctx.strokeStyle = it.color; ctx.lineWidth = 1.2 * k;
+                            ctx.fillRect(ix, iy - 4 * k, 11 * k, 8 * k); ctx.strokeRect(ix, iy - 4 * k, 11 * k, 8 * k);
+                        } else if (it.kind === 'ramp') {
+                            var rg = ctx.createLinearGradient(ix, iy, ix + 16 * k, iy);
+                            rg.addColorStop(0, '#3b82f6'); rg.addColorStop(0.5, '#22c55e'); rg.addColorStop(1, '#ef4444');
+                            ctx.fillStyle = rg; ctx.fillRect(ix, iy - 3 * k, 16 * k, 6 * k);
+                        } else {
+                            ctx.fillStyle = it.color; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1 * k;
+                            ctx.beginPath(); ctx.arc(ix + 5 * k, iy, 4 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                        }
+                        ctx.fillStyle = '#1e293b';
+                        ctx.fillText(it.label, ix + (it.kind === 'ramp' ? 20 : 16) * k, iy, colW - 20 * k);
+                    });
+                    ctx.restore();
+                }
+            });
+
+            return { canvas: canvas, width: cw, height: ch, dpi: dpi, corsSkipped: corsSkipped };
+        }
+
+        function buildImageBlob(opts) {
+            return new Promise(function (resolve, reject) {
+                var fmt = opts.format || 'image/png';
+                var rendered = renderLayoutToCanvas(opts);
+                var c = rendered.canvas;
+                c.toBlob(function (blob) {
+                    // 立即释放 600 DPI 离屏大画布内存（防死机门禁）
+                    c.width = 0; c.height = 0;
+                    if (!blob) { reject(new Error('画布生成图片失败')); return; }
+                    if (fmt === 'image/png') {
+                        blob.arrayBuffer().then(function (ab) {
+                            var withDpi = injectPngDpi(ab, rendered.dpi);
+                            resolve({
+                                blob: new Blob([withDpi], { type: 'image/png' }),
+                                width: rendered.width, height: rendered.height,
+                                dpi: rendered.dpi, corsSkipped: rendered.corsSkipped
+                            });
+                        }).catch(reject);
+                    } else {
+                        resolve({
+                            blob: blob, width: rendered.width, height: rendered.height,
+                            dpi: rendered.dpi, corsSkipped: rendered.corsSkipped
+                        });
+                    }
+                }, fmt, fmt === 'image/png' ? undefined : 0.96);
+            });
+        }
+
+        function updateImgModalMeta() {
+            if (!imgMetaEl) return;
+            var dpi = Number(imgDpiSel ? imgDpiSel.value : 600) || 600;
+            var scope = imgScopeSel ? imgScopeSel.value : 'page';
+            var fmt = imgFmtSel ? imgFmtSel.value : 'image/png';
+            var pxPerMm = dpi / 25.4;
+            var ps = paperSizeMm();
+            var mapObj = ly.elements.find(function (e) { return e.type === 'map'; });
+            var wMm = (scope === 'map' && mapObj) ? mapObj.w : ps.w;
+            var hMm = (scope === 'map' && mapObj) ? mapObj.h : ps.h;
+            var pw = Math.round(wMm * pxPerMm), ph = Math.round(hMm * pxPerMm);
+            if (imgElWrap) imgElWrap.hidden = (scope !== 'custom');
+            if (imgTransWrap) imgTransWrap.style.display = (fmt === 'image/png') ? '' : 'none';
+            imgMetaEl.textContent = '预计输出尺寸：' + pw + ' × ' + ph + ' px' +
+                (fmt === 'image/png' ? ('（真 ' + dpi + ' DPI 物理分辨率将写入 PNG 文件头）') : ('（' + dpi + ' DPI）'));
+        }
+        function openImgModal() {
+            if (!imgModalBg) return;
+            var titleEl = ly.elements.find(function (e) { return e.type === 'title'; });
+            var baseNm = String((titleEl && titleEl.text) || inferDefaultTitle()).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40);
+            var dpi = Number(imgDpiSel ? imgDpiSel.value : 600) || 600;
+            if (imgNameInp) imgNameInp.value = baseNm + '_' + dpi + 'dpi';
+            if (imgElList) {
+                imgElList.innerHTML = ly.elements.filter(function (e) { return e.visible; }).map(function (e) {
+                    return '<label class="ly-chk-row"><input type="checkbox" data-ly-exp-el="' + esc(e.id) + '" checked><span>' + esc(e.label) + '</span></label>';
+                }).join('');
+            }
+            updateImgModalMeta();
+            imgModalBg.hidden = false;
+        }
+        function closeImgModal() {
+            if (imgModalBg) imgModalBg.hidden = true;
+        }
+        function collectImgExportOpts(forcePng) {
+            var scope = imgScopeSel ? imgScopeSel.value : 'page';
+            var includeIds = {};
+            if (scope === 'custom' && imgElList) {
+                Array.prototype.forEach.call(imgElList.querySelectorAll('input[data-ly-exp-el]:checked'), function (cb) {
+                    includeIds[cb.getAttribute('data-ly-exp-el')] = true;
+                });
+            }
+            return {
+                dpi: Number(imgDpiSel ? imgDpiSel.value : 600) || 600,
+                scope: scope,
+                includeIds: includeIds,
+                format: forcePng ? 'image/png' : (imgFmtSel ? imgFmtSel.value : 'image/png'),
+                transparent: !!(imgTransChk && imgTransChk.checked)
+            };
+        }
+
+        if (exportImgBtn) exportImgBtn.addEventListener('click', openImgModal);
+        if (imgCloseBtn) imgCloseBtn.addEventListener('click', closeImgModal);
+        if (imgModalBg) imgModalBg.addEventListener('click', function (e) { if (e.target === imgModalBg) closeImgModal(); });
+        if (imgScopeSel) imgScopeSel.addEventListener('change', updateImgModalMeta);
+        if (imgDpiSel) imgDpiSel.addEventListener('change', function () {
+            if (imgNameInp && /_\d+dpi$/i.test(imgNameInp.value)) {
+                imgNameInp.value = imgNameInp.value.replace(/_\d+dpi$/i, '_' + this.value + 'dpi');
+            }
+            updateImgModalMeta();
+        });
+        if (imgFmtSel) imgFmtSel.addEventListener('change', updateImgModalMeta);
+        if (imgDownloadBtn) imgDownloadBtn.addEventListener('click', function () {
+            var opts = collectImgExportOpts(false);
+            imgDownloadBtn.disabled = true;
+            imgDownloadBtn.textContent = '生成中…';
+            setTimeout(function () {
+                buildImageBlob(opts).then(function (res) {
+                    var ext = opts.format === 'image/jpeg' ? '.jpg' : (opts.format === 'image/webp' ? '.webp' : '.png');
+                    var fname = (String(imgNameInp ? imgNameInp.value : '').replace(/[\\/:*?"<>|]+/g, '_').replace(/\.(png|jpe?g|webp)$/i, '').trim() || ('专题地图_' + res.dpi + 'dpi')) + ext;
+                    var a = document.createElement('a');
+                    a.href = URL.createObjectURL(res.blob); a.download = fname;
+                    document.body.appendChild(a); a.click(); a.remove();
+                    setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+                    closeImgModal();
+                    toast('已导出 ' + res.width + '×' + res.height + ' px（' + res.dpi + ' DPI）' + (res.corsSkipped ? '；当前底图未开放跨域，已自动使用矢量专题成图（切 OSM/无底图可完整合成底图）' : ''));
+                }).catch(function (err) {
+                    toast('导出失败：' + (err && err.message ? err.message : err), true);
+                }).finally(function () {
+                    imgDownloadBtn.disabled = false;
+                    imgDownloadBtn.textContent = '下载高清图片';
+                });
+            }, 30);
+        });
+        if (imgCopyBtn) imgCopyBtn.addEventListener('click', function () {
+            if (!navigator.clipboard || typeof window.ClipboardItem === 'undefined') {
+                toast('当前浏览器环境不支持图片剪贴板写入（需 HTTPS 或 localhost），请点击「下载高清图片」', true);
+                return;
+            }
+            var opts = collectImgExportOpts(true); // 剪贴板强制无损 PNG
+            imgCopyBtn.disabled = true;
+            imgCopyBtn.textContent = '复制中…';
+            setTimeout(function () {
+                buildImageBlob(opts).then(function (res) {
+                    return navigator.clipboard.write([new window.ClipboardItem({ 'image/png': res.blob })]).then(function () { return res; });
+                }).then(function (res) {
+                    closeImgModal();
+                    toast('已复制无损 PNG（' + res.width + '×' + res.height + ' px · ' + res.dpi + ' DPI）到剪贴板，可直接 Ctrl+V 粘贴');
+                }).catch(function (err) {
+                    toast('剪贴板写入受限（部分系统限制超大 600DPI 剪贴板，可改用 300DPI 复制或直接点击下载）：' + (err && err.message ? err.message : ''), true);
+                }).finally(function () {
+                    imgCopyBtn.disabled = false;
+                    imgCopyBtn.textContent = '复制到剪贴板';
+                });
+            }, 30);
+        });
+
         window.__layoutStudio = {
             open: openStudio,
             close: closeStudio,
-            handleEsc: function () { if (ly.preview) setPreviewMode(false); else closeStudio(); },
+            openImgModal: openImgModal,
+            buildImageBlob: buildImageBlob,
+            handleEsc: function () {
+                if (imgModalBg && !imgModalBg.hidden) { closeImgModal(); return; }
+                if (ly.preview) setPreviewMode(false); else closeStudio();
+            },
             setOrient: applyPaperOrient,
             setTemplate: function (tpl) {
                 ly.template = tpl || 'clean';
