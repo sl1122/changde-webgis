@@ -2561,7 +2561,7 @@
             var m = document.getElementById(pair[0]), o = document.getElementById(pair[1]);
             if (m && o) m.addEventListener('click', function (e) { e.stopPropagation(); o.click(); });
         });
-    [['q-locate', 'btn-locate'], ['q-home', 'btn-home'], ['q-mark', 'btn-mark'], ['q-attr', 'btn-attr-table'], ['q-spatial', 'btn-spatial-buf'], ['q-records', 'btn-records']]
+    [['q-locate', 'btn-locate'], ['q-home', 'btn-home'], ['q-mark', 'btn-mark'], ['q-attr', 'btn-attr-table'], ['q-spatial', 'btn-spatial-buf'], ['q-layout', 'btn-layout-open'], ['q-records', 'btn-records']]
         .forEach(function (pair) {
             var m = document.getElementById(pair[0]), o = document.getElementById(pair[1]);
             if (m && o) m.addEventListener('click', function (e) { e.stopPropagation(); closeDrawer(); o.click(); });
@@ -2853,6 +2853,14 @@
 
     // ---------------- 13.5 更新日志（点击顶部版本号打开） ----------------
     var CHANGELOG = [
+        {
+            v: 'v142', t: '新增第 19 节「独立地图布局与 A4 专题地图出图工作台」+ 全部 7 项自主优化挑战',
+            pts: [
+                '独立 5 区地图布局工作台（顶部工具栏 / 左侧制图设置 / 中间毫米级 A4 纸张 / 右侧元素管理 / 元素属性面板），悬浮球「数据与工具」组对称扩容至 20 钮（新增「专题出图」「A4预览」）；布局地图完全独立运行，退出后零损耗恢复原 WebGIS 视图与第 1~18 节全部功能',
+                '3 种制图范围（当前视野 / 自定义矩形框选 / 指定 Polygon·MultiPolygon 含孔洞面要素）+ 3 种区域外显示（完整地图 / Mask 淡化 / Clip 区域外纯白裁剪），采用实时投影 evenodd 几何遮罩无损显示裁剪，绝不修改原始 GeoJSON',
+                '全套自由排版制图元素（地图框双模式编辑/激活、标题、动态专题图例、真实纬度比例尺、指北针、数据来源、普通文本、图框）与全部 7 项挑战（对齐参考线、5mm 网格吸附、3 款指北针、图例单/双/横排、单/双线图框、元素锁定、简洁/学术双模板）+ 严格单页 A4 打印预览与 PDF 输出'
+            ]
+        },
         {
             v: 'v141', t: '修复「清除分析」残留区域汇总图层 + 全面升级 6 套材质包分级设色美学与图例色阶条',
             pts: [
@@ -3849,6 +3857,11 @@
         var t = e.target;
         if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
         if (e.key === 'Escape') {
+            var lyStudio = document.getElementById('layout-studio');
+            if (lyStudio && !lyStudio.hidden) {
+                if (window.__layoutStudio && window.__layoutStudio.handleEsc) window.__layoutStudio.handleEsc();
+                return;
+            }
             var zmBg = document.getElementById('zone-modal-backdrop');
             if (zmBg && !zmBg.hidden) { zmBg.hidden = true; return; }
             if (APP_MODE === 'spatial' && window.__spatial && window.__spatial.isInteracting && window.__spatial.isInteracting()) {
@@ -8650,6 +8663,1205 @@
                         totalPts: zs.result.totalPts,
                         overlapPts: zs.result.overlapPts
                     } : null
+                };
+            }
+        };
+    })();
+
+    // ---------------- 13.15 v142：第 19 节独立地图布局与 A4 专题地图出图工作台（含全部 7 项自主优化挑战） ----------------
+    (function initLayoutStudio() {
+        var studio = document.getElementById('layout-studio');
+        var btnOpen = document.getElementById('btn-layout-open');
+        var btnQuickPreview = document.getElementById('btn-layout-preview');
+        var btnBack = document.getElementById('ly-back');
+        var orientBtns = studio ? Array.prototype.slice.call(studio.querySelectorAll('[data-ly-orient]')) : [];
+        var templateSel = document.getElementById('ly-template-sel');
+        var insertBtns = studio ? Array.prototype.slice.call(studio.querySelectorAll('[data-ly-insert]')) : [];
+        var snapBtn = document.getElementById('ly-snap-btn');
+        var zoomOutBtn = document.getElementById('ly-zoom-out');
+        var zoomInBtn = document.getElementById('ly-zoom-in');
+        var zoomValEl = document.getElementById('ly-zoom-val');
+        var previewBtn = document.getElementById('ly-preview-btn');
+        var exitPreviewBtn = document.getElementById('ly-exit-preview');
+        var printBtn = document.getElementById('ly-print-btn');
+
+        var mapModeEditBtn = document.getElementById('ly-mapmode-edit');
+        var mapModePanBtn = document.getElementById('ly-mapmode-pan');
+        var scalePresetSel = document.getElementById('ly-scale-preset');
+        var fitExtentBtn = document.getElementById('ly-fit-extent');
+        var extentModeSel = document.getElementById('ly-extent-mode');
+        var rectOpsBox = document.getElementById('ly-rect-ops');
+        var drawRectBtn = document.getElementById('ly-draw-rect');
+        var polyOpsBox = document.getElementById('ly-poly-ops');
+        var polySrcSel = document.getElementById('ly-poly-src');
+        var polyFeatSel = document.getElementById('ly-poly-feat');
+        var clipModeSel = document.getElementById('ly-clip-mode');
+        var basemapSel = document.getElementById('ly-basemap-sel');
+        var thematicSel = document.getElementById('ly-thematic-mode');
+        var layerChecksEl = document.getElementById('ly-layer-checks');
+        var marginRange = document.getElementById('ly-margin-range');
+        var marginValEl = document.getElementById('ly-margin-val');
+
+        var stageEl = document.getElementById('ly-stage');
+        var paperWrap = document.getElementById('ly-paper-wrap');
+        var paperEl = document.getElementById('ly-paper');
+        var guideV = document.getElementById('ly-guide-v');
+        var guideH = document.getElementById('ly-guide-h');
+        var rootEl = document.getElementById('ly-elements-root');
+        var elListEl = document.getElementById('ly-el-list');
+        var propPanelEl = document.getElementById('ly-prop-panel');
+        if (!studio || !paperEl || !rootEl) return;
+
+        var MM_TO_PX = 96 / 25.4; // 标准 96dpi：1 mm ≈ 3.77952756 px
+        var lyMap = null;
+        var lyTile = null;
+        var lyDataGroup = null;
+        var lyRectLayer = null;
+        var lyClipSvg = null;
+        var lyHeatCanvas = null;
+        var rectDrawing = false;
+        var rectStartLL = null;
+        var seqId = 1;
+
+        var ly = {
+            open: false,
+            orient: 'landscape', // 'landscape' (297x210) | 'portrait' (210x297)
+            marginMm: 8,
+            zoom: 0.85,
+            snap: true,
+            preview: false,
+            template: 'clean',
+            mapMode: 'edit',     // 'edit' | 'pan'
+            extentMode: 'current', // 'current' | 'rect' | 'polygon'
+            customRect: null,    // Leaflet LatLngBounds
+            polySrcId: '',
+            polyFeatIdx: 0,
+            clipMode: 'full',    // 'full' | 'mask' | 'clip'
+            basemapIdx: 0,
+            thematicMode: 'plain', // 'plain' | 'cluster' | 'heat' | 'zone'
+            layerIds: {},        // layerKey -> boolean
+            elements: [],        // [{ id, type, label, x, y, w, h, z, visible, locked, ... }]
+            selectedId: null,
+            lastScaleDenom: 25000
+        };
+
+        function paperSizeMm() {
+            return ly.orient === 'portrait' ? { w: 210, h: 297 } : { w: 297, h: 210 };
+        }
+        function lyGcjMode() {
+            if (ly.basemapIdx < 0) return true;
+            var t = TILE_CHAIN[ly.basemapIdx];
+            return t ? !!t.gcj : true;
+        }
+        function lyToCoord(c) {
+            var ll = [c[1], c[0]];
+            return lyGcjMode() ? ll : gcj2wgs(ll);
+        }
+        function todayStr() {
+            var d = new Date();
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+
+        // ---- 1. 动态探测可出图图层与面图层（延续 v140 去硬编码泛化原则） ----
+        function availableDataLayers() {
+            var list = [];
+            var alive = builtinAliveKeys();
+            ['school', 'hospital', 'scenic', 'road'].forEach(function (k) {
+                if (alive.indexOf(k) < 0) return;
+                var feats = layerState[k].data || [];
+                if (!feats.length) return;
+                list.push({
+                    id: 'builtin:' + k,
+                    label: (LAYER_CONFIG[k] ? LAYER_CONFIG[k].name : k),
+                    geomType: k === 'road' ? 'line' : 'point',
+                    color: LAYER_CONFIG[k] ? LAYER_CONFIG[k].color : '#3b82f6',
+                    defaultOn: !!layerState[k].visible,
+                    features: feats
+                });
+            });
+            var bySrc = {}, srcOrder = [];
+            customFeatures.forEach(function (f) {
+                if (!f || !f.geometry) return;
+                var s = cfSource(f);
+                if (!bySrc[s]) { bySrc[s] = []; srcOrder.push(s); }
+                bySrc[s].push(f);
+            });
+            var extraColors = ['#6366f1', '#0ea5e9', '#f59e0b', '#ec4899', '#14b8a6'];
+            srcOrder.forEach(function (s, idx) {
+                var fs = bySrc[s];
+                var firstType = fs[0] && fs[0].geometry ? fs[0].geometry.type : 'Point';
+                var gt = (firstType === 'Polygon' || firstType === 'MultiPolygon') ? 'poly' : (firstType === 'LineString' ? 'line' : 'point');
+                list.push({
+                    id: 'cf_src:' + s,
+                    label: s.replace(/\.(geojson|json)$/i, ''),
+                    geomType: gt,
+                    color: extraColors[idx % extraColors.length],
+                    defaultOn: fs.some(cfRowVisible),
+                    features: fs
+                });
+            });
+            return list;
+        }
+        function availablePolygonSources() {
+            var out = [];
+            if (window.__zoneSum && window.__zoneSum.getPolygonLayerOptions) {
+                var zOpts = window.__zoneSum.getPolygonLayerOptions();
+                zOpts.forEach(function (o) {
+                    if (!o.isAutoGrid && o.features && o.features.length) {
+                        out.push({ id: o.id, label: o.label, features: o.features });
+                    }
+                });
+            }
+            return out;
+        }
+        function activeClipFeature() {
+            if (ly.extentMode !== 'polygon') return null;
+            var srcs = availablePolygonSources();
+            var src = srcs.find(function (s) { return s.id === ly.polySrcId; }) || srcs[0];
+            if (!src || !src.features.length) return null;
+            return src.features[ly.polyFeatIdx] || src.features[0];
+        }
+        function inferDefaultTitle() {
+            var clipF = activeClipFeature();
+            if (clipF && clipF.properties && (clipF.properties.name || clipF.properties.NAME)) {
+                return (clipF.properties.name || clipF.properties.NAME) + '公共服务设施分布图';
+            }
+            var layers = availableDataLayers().filter(function (l) { return ly.layerIds[l.id]; });
+            if (layers.length === 1 && layers[0].id.indexOf('cf_src:') === 0) {
+                return layers[0].label + '专题分布图';
+            }
+            if (ly.thematicMode === 'zone') return '区域公共服务设施数量汇总专题图';
+            if (ly.thematicMode === 'heat') return '城市公共服务设施热力分布图';
+            if (ly.thematicMode === 'cluster') return '城市公共服务设施点聚合分布图';
+            return '城市公共服务设施分布图';
+        }
+
+        // ---- 2. 模板与默认元素生成（挑战 7：简洁现代 / 学术标准，均基于 mm 坐标） ----
+        function buildTemplateElements(tpl) {
+            var ps = paperSizeMm();
+            var m = ly.marginMm;
+            var innerW = ps.w - m * 2;
+            var innerH = ps.h - m * 2;
+            var isPort = (ly.orient === 'portrait');
+            var titleStr = inferDefaultTitle();
+            var srcStr = '数据来源：高德开放平台 POI / 用户导入 GeoJSON · 底图：' + (ly.basemapIdx >= 0 && TILE_CHAIN[ly.basemapIdx] ? TILE_CHAIN[ly.basemapIdx].name : '无底图');
+            var authorStr = '制图：佘磊   日期：' + todayStr();
+
+            if (tpl === 'academic') {
+                // 学术标准模板：双线外图框 + 顶居中宋体大标题 + 上部主地图框 + 右下双列图例 + 左下比例尺 + 右上罗盘指北针 + 底部来源与制图人
+                return [
+                    { id: 'el_border', type: 'border', label: '外图框', x: m, y: m, w: innerW, h: innerH, z: 1, visible: true, locked: false, borderStyle: 'double', borderWidth: 3, borderColor: '#1e293b' },
+                    { id: 'el_title', type: 'title', label: '地图标题', x: m + 4, y: m + 3, w: innerW - 8, h: 13, z: 30, visible: true, locked: false, text: titleStr, fontSize: 18, color: '#0f172a', bold: true, align: 'center', fontFamily: 'Georgia, "Noto Serif SC", serif', bg: 'transparent' },
+                    { id: 'el_map', type: 'map', label: '主地图框', x: m + 4, y: m + 18, w: innerW - 8, h: innerH - 34, z: 10, visible: true, locked: false, borderColor: '#334155', borderWidth: 1 },
+                    { id: 'el_north', type: 'north', label: '指北针', x: ps.w - m - 22, y: m + 22, w: 15, h: 18, z: 40, visible: true, locked: false, northStyle: 'compass', color: '#0f172a' },
+                    { id: 'el_legend', type: 'legend', label: '图例', x: ps.w - m - (isPort ? 58 : 66), y: ps.h - m - (isPort ? 56 : 50), w: (isPort ? 52 : 60), h: (isPort ? 38 : 32), z: 42, visible: true, locked: false, legLayout: 'cols-2', title: '图 例', hiddenItems: {} },
+                    { id: 'el_scale', type: 'scalebar', label: '比例尺', x: m + 8, y: ps.h - m - 32, w: 48, h: 14, z: 41, visible: true, locked: false },
+                    { id: 'el_source', type: 'source', label: '数据来源', x: m + 4, y: ps.h - m - 13, w: Math.round(innerW * 0.62), h: 9, z: 35, visible: true, locked: false, text: srcStr, fontSize: 9.5, color: '#475569', bold: false, align: 'left', fontFamily: 'inherit', bg: 'transparent' },
+                    { id: 'el_text', type: 'text', label: '制图信息', x: m + Math.round(innerW * 0.64), y: ps.h - m - 13, w: innerW - Math.round(innerW * 0.64) - 4, h: 9, z: 36, visible: true, locked: false, text: authorStr, fontSize: 9.5, color: '#334155', bold: false, align: 'right', fontFamily: 'inherit', bg: 'transparent' }
+                ];
+            }
+            // 默认简洁现代模板：单线框 + 左上清雅标题 + 大地图框 + 左下比例尺 + 右下横向/单列图例 + 右上尖箭指北针
+            return [
+                { id: 'el_border', type: 'border', label: '外图框', x: m, y: m, w: innerW, h: innerH, z: 1, visible: true, locked: false, borderStyle: 'solid', borderWidth: 1.5, borderColor: '#334155' },
+                { id: 'el_title', type: 'title', label: '地图标题', x: m + 4, y: m + 3, w: innerW - 8, h: 12, z: 30, visible: true, locked: false, text: titleStr, fontSize: 17, color: '#0f172a', bold: true, align: 'center', fontFamily: 'inherit', bg: 'transparent' },
+                { id: 'el_map', type: 'map', label: '主地图框', x: m + 4, y: m + 16, w: innerW - 8, h: innerH - 30, z: 10, visible: true, locked: false, borderColor: '#64748b', borderWidth: 1 },
+                { id: 'el_north', type: 'north', label: '指北针', x: ps.w - m - 21, y: m + 20, w: 14, h: 17, z: 40, visible: true, locked: false, northStyle: 'arrow', color: '#0f172a' },
+                { id: 'el_legend', type: 'legend', label: '图例', x: ps.w - m - (isPort ? 52 : 58), y: ps.h - m - 48, w: (isPort ? 46 : 52), h: 32, z: 42, visible: true, locked: false, legLayout: 'cols-1', title: '图例', hiddenItems: {} },
+                { id: 'el_scale', type: 'scalebar', label: '比例尺', x: m + 8, y: ps.h - m - 30, w: 46, h: 14, z: 41, visible: true, locked: false },
+                { id: 'el_source', type: 'source', label: '数据来源', x: m + 4, y: ps.h - m - 11, w: Math.round(innerW * 0.65), h: 8, z: 35, visible: true, locked: false, text: srcStr, fontSize: 9.5, color: '#475569', bold: false, align: 'left', fontFamily: 'inherit', bg: 'transparent' },
+                { id: 'el_text', type: 'text', label: '制图信息', x: m + Math.round(innerW * 0.67), y: ps.h - m - 11, w: innerW - Math.round(innerW * 0.67) - 4, h: 8, z: 36, visible: true, locked: false, text: authorStr, fontSize: 9.5, color: '#475569', bold: false, align: 'right', fontFamily: 'inherit', bg: 'transparent' }
+            ];
+        }
+
+        // ---- 3. 动态图例项计算（19.4.4：自动匹配普通点/聚合/热力/区域汇总/边界） ----
+        function computeLegendItems() {
+            var items = [];
+            var layers = availableDataLayers().filter(function (l) { return ly.layerIds[l.id]; });
+            if (ly.thematicMode === 'heat') {
+                items.push({ key: 'heat_ramp', kind: 'ramp', label: '设施空间热力（稀疏 → 密集）', css: 'linear-gradient(90deg, #3b82f6, #22d3ee, #22c55e, #facc15, #ef4444)' });
+            } else if (ly.thematicMode === 'zone') {
+                items.push({ key: 'zone_ramp', kind: 'ramp', label: '区域设施总数（少 → 多）', css: 'linear-gradient(90deg, #cde2d6, #8ab8a8, #3d8b7d, #1f5f5b)' });
+            }
+            layers.forEach(function (l) {
+                if (ly.thematicMode === 'heat' && l.geomType === 'point') return;
+                items.push({
+                    key: l.id,
+                    kind: l.geomType,
+                    label: l.label + (ly.thematicMode === 'cluster' && l.geomType === 'point' ? '（聚合）' : ''),
+                    color: l.color
+                });
+            });
+            var clipF = activeClipFeature();
+            if (clipF) {
+                items.push({ key: 'clip_boundary', kind: 'poly', label: '制图区域边界', color: '#be185d' });
+            }
+            if (window.__spatial && window.__spatial.getState) {
+                var spSt = window.__spatial.getState();
+                if (spSt.activeType === 'buffer') {
+                    items.push({ key: 'sp_buf', kind: 'poly', label: '缓冲区范围（' + Math.round(spSt.radiusMeters) + ' m）', color: '#db2777' });
+                }
+            }
+            return items;
+        }
+
+        // ---- 4. 真实比例尺计算（19.4.5：严格依据中心纬度与地图框毫米宽度，不受纸张预览缩放影响） ----
+        function computeRealScale() {
+            if (!lyMap) return { denom: 25000, barMm: 24, label: '500 m', segs: 4 };
+            var mapElObj = ly.elements.find(function (e) { return e.type === 'map'; });
+            var mapWMm = mapElObj ? mapElObj.w : 200;
+            var sizePx = lyMap.getSize();
+            if (!sizePx || sizePx.x <= 10) return { denom: 25000, barMm: 24, label: '500 m', segs: 4 };
+            var c = lyMap.getCenter();
+            var z = lyMap.getZoom();
+            // Web Mercator 地面分辨率（米/CSS像素）
+            var metersPerPx = 156543.03392 * Math.cos(c.lat * Math.PI / 180) / Math.pow(2, z);
+            var groundMetersAcross = metersPerPx * sizePx.x;
+            var paperMetersAcross = mapWMm / 1000;
+            var denom = Math.max(100, Math.round(groundMetersAcross / (paperMetersAcross || 0.2)));
+            ly.lastScaleDenom = denom;
+
+            // 挑选整洁的比例尺条实际长度（目标纸上宽度 22~38mm）
+            var targetGroundM = (denom * 0.030); // 约 30mm 对应实地米数
+            var niceSteps = [50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 50000, 100000];
+            var chosenM = niceSteps[0];
+            for (var i = 0; i < niceSteps.length; i++) {
+                if (niceSteps[i] <= targetGroundM * 1.35) chosenM = niceSteps[i];
+            }
+            var barMm = Math.max(12, Math.min(40, (chosenM / denom) * 1000));
+            var lbl = chosenM >= 1000 ? ((chosenM / 1000) + ' km') : (chosenM + ' m');
+            return { denom: denom, barMm: barMm, label: lbl, segs: 4 };
+        }
+        function applyTargetScale(denom) {
+            if (!lyMap || !denom || denom < 500) return;
+            var mapElObj = ly.elements.find(function (e) { return e.type === 'map'; });
+            var mapWMm = mapElObj ? mapElObj.w : 200;
+            var sizePx = lyMap.getSize();
+            if (!sizePx || sizePx.x <= 10) return;
+            var c = lyMap.getCenter();
+            var targetGroundAcross = denom * (mapWMm / 1000);
+            var targetMpp = targetGroundAcross / sizePx.x;
+            var z = Math.log2((156543.03392 * Math.cos(c.lat * Math.PI / 180)) / targetMpp);
+            lyMap.setZoom(Math.max(4, Math.min(18, z)), { animate: false });
+            refreshScaleElements();
+        }
+
+        // ---- 5. 3 款矢量指北针 SVG（挑战 3） ----
+        function northSvgHtml(style, color) {
+            var col = color || '#0f172a';
+            if (style === 'compass') {
+                return '<svg viewBox="0 0 60 72" width="100%" height="100%"><text x="30" y="14" text-anchor="middle" font-size="13" font-weight="800" fill="' + esc(col) + '">N</text>' +
+                    '<circle cx="30" cy="43" r="21" fill="none" stroke="' + esc(col) + '" stroke-width="1.6"/>' +
+                    '<polygon points="30,22 36,43 30,39" fill="' + esc(col) + '"/>' +
+                    '<polygon points="30,22 24,43 30,39" fill="none" stroke="' + esc(col) + '" stroke-width="1.4"/>' +
+                    '<polygon points="30,64 36,43 30,47" fill="none" stroke="' + esc(col) + '" stroke-width="1.4"/>' +
+                    '<polygon points="30,64 24,43 30,47" fill="' + esc(col) + '" opacity=".35"/></svg>';
+            }
+            if (style === 'minimal') {
+                return '<svg viewBox="0 0 60 72" width="100%" height="100%"><text x="30" y="16" text-anchor="middle" font-size="15" font-weight="800" fill="' + esc(col) + '">N</text>' +
+                    '<line x1="30" y1="22" x2="30" y2="64" stroke="' + esc(col) + '" stroke-width="2.4" stroke-linecap="round"/>' +
+                    '<polyline points="20,34 30,22 40,34" fill="none" stroke="' + esc(col) + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+            }
+            return '<svg viewBox="0 0 60 72" width="100%" height="100%"><text x="30" y="15" text-anchor="middle" font-size="14" font-weight="800" fill="' + esc(col) + '">N</text>' +
+                '<polygon points="30,20 42,62 30,52" fill="' + esc(col) + '"/>' +
+                '<polygon points="30,20 18,62 30,52" fill="#ffffff" stroke="' + esc(col) + '" stroke-width="1.8"/></svg>';
+        }
+
+        // ---- 6. 独立布局地图渲染 + 真实几何边界裁剪/掩膜（19.4.1 无损显示裁剪） ----
+        function updateClipMaskOverlay() {
+            if (!lyMap || !lyClipSvg) return;
+            var clipF = activeClipFeature();
+            if (!clipF || !clipF.geometry) {
+                lyClipSvg.innerHTML = '';
+                return;
+            }
+            var sz = lyMap.getSize();
+            var W = sz.x || 600, H = sz.y || 400;
+            lyClipSvg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+            var polys = clipF.geometry.type === 'MultiPolygon' ? clipF.geometry.coordinates : [clipF.geometry.coordinates];
+            var polyPath = '';
+            polys.forEach(function (rings) {
+                rings.forEach(function (ring) {
+                    if (!ring || ring.length < 3) return;
+                    for (var i = 0; i < ring.length; i++) {
+                        var pt = lyMap.latLngToContainerPoint(lyToCoord(ring[i]));
+                        polyPath += (i === 0 ? 'M' : 'L') + pt.x.toFixed(1) + ',' + pt.y.toFixed(1) + ' ';
+                    }
+                    polyPath += 'Z ';
+                });
+            });
+            var maskHtml = '';
+            if (ly.clipMode === 'clip' || ly.clipMode === 'mask') {
+                var outerRect = 'M-20,-20 L' + (W + 20) + ',-20 L' + (W + 20) + ',' + (H + 20) + ' L-20,' + (H + 20) + ' Z ';
+                var fill = ly.clipMode === 'clip' ? '#ffffff' : 'rgba(255,255,255,0.72)';
+                maskHtml += '<path d="' + outerRect + polyPath + '" fill="' + fill + '" fill-rule="evenodd" stroke="none"/>';
+            }
+            // 始终保留清晰的目标区域行政边界线
+            maskHtml += '<path d="' + polyPath + '" fill="none" stroke="#be185d" stroke-width="2.2" stroke-linejoin="round"/>';
+            lyClipSvg.innerHTML = maskHtml;
+        }
+
+        function redrawLayoutHeat(pts) {
+            if (!lyMap || !lyHeatCanvas) return;
+            var sz = lyMap.getSize();
+            var w = Math.max(1, Math.ceil(sz.x / 3)), h = Math.max(1, Math.ceil(sz.y / 3));
+            lyHeatCanvas.width = w; lyHeatCanvas.height = h;
+            lyHeatCanvas.style.width = sz.x + 'px'; lyHeatCanvas.style.height = sz.y + 'px';
+            var ctx = lyHeatCanvas.getContext('2d', { willReadFrequently: true });
+            ctx.clearRect(0, 0, w, h);
+            if (!pts || !pts.length) return;
+            var r = 10, total = 16;
+            var bc = document.createElement('canvas'); bc.width = bc.height = total * 2;
+            var bctx = bc.getContext('2d');
+            var gr = bctx.createRadialGradient(total, total, 2, total, total, total);
+            gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+            bctx.fillStyle = gr; bctx.fillRect(0, 0, total * 2, total * 2);
+            ctx.globalAlpha = pts.length > 200 ? 0.25 : 0.42;
+            pts.forEach(function (c) {
+                var p = lyMap.latLngToContainerPoint(lyToCoord(c));
+                ctx.drawImage(bc, Math.round(p.x / 3 - total), Math.round(p.y / 3 - total));
+            });
+            ctx.globalAlpha = 1;
+            var palC = document.createElement('canvas'); palC.width = 1; palC.height = 256;
+            var pg = palC.getContext('2d');
+            var g2 = pg.createLinearGradient(0, 0, 0, 256);
+            [[0, 'rgba(59,130,246,0)'], [0.25, '#3b82f6'], [0.5, '#22d3ee'], [0.72, '#22c55e'], [0.88, '#facc15'], [1, '#ef4444']].forEach(function (s) { g2.addColorStop(s[0], s[1]); });
+            pg.fillStyle = g2; pg.fillRect(0, 0, 1, 256);
+            var lut = pg.getImageData(0, 0, 1, 256).data;
+            var img = ctx.getImageData(0, 0, w, h);
+            var d = img.data;
+            for (var i = 0; i < d.length; i += 4) {
+                var a = d[i + 3];
+                if (a > 6) { var k = a * 4; d[i] = lut[k]; d[i + 1] = lut[k + 1]; d[i + 2] = lut[k + 2]; d[i + 3] = Math.min(225, Math.round(a * 1.15)); }
+                else d[i + 3] = 0;
+            }
+            ctx.putImageData(img, 0, 0);
+        }
+
+        function syncLayoutBasemap() {
+            if (!lyMap) return;
+            if (lyTile) { try { lyMap.removeLayer(lyTile); } catch (e) { } lyTile = null; }
+            if (ly.basemapIdx >= 0 && TILE_CHAIN[ly.basemapIdx]) {
+                var t = TILE_CHAIN[ly.basemapIdx];
+                lyTile = L.tileLayer(t.url, {
+                    maxZoom: t.maxZoom || 20, maxNativeZoom: t.maxZoom || 20,
+                    subdomains: t.subs || '1234', attribution: ''
+                }).addTo(lyMap);
+            }
+            renderLayoutDataLayers();
+            updateClipMaskOverlay();
+        }
+
+        function renderLayoutDataLayers() {
+            if (!lyMap || !lyDataGroup) return;
+            lyDataGroup.clearLayers();
+            var layers = availableDataLayers().filter(function (l) { return ly.layerIds[l.id]; });
+            var heatPts = [];
+
+            // 区域汇总分级设色专题模式
+            if (ly.thematicMode === 'zone' && window.__zoneSum && window.__zoneSum.getState) {
+                var zSt = window.__zoneSum.getState();
+                if (zSt.hasResult && zSt.result) {
+                    var maxT = Math.max.apply(null, zSt.result.rows.map(function (r) { return r.total; }).concat([1]));
+                    var zOpts = window.__zoneSum.getPolygonLayerOptions();
+                    var allFeats = [];
+                    zOpts.forEach(function (o) { (o.features || []).forEach(function (f) { allFeats.push(f); }); });
+                    zSt.result.rows.forEach(function (row) {
+                        var feat = allFeats.find(function (f) { return String(f.id) === row.zoneId || (f.properties && f.properties.name === row.name); });
+                        if (!feat || !feat.geometry) return;
+                        var polys = feat.geometry.type === 'MultiPolygon' ? feat.geometry.coordinates : [feat.geometry.coordinates];
+                        var lls = polys.map(function (rings) { return rings.map(function (rg) { return rg.map(lyToCoord); }); });
+                        var ratio = row.total / maxT;
+                        var stops = ['#cde2d6', '#8ab8a8', '#3d8b7d', '#1f5f5b'];
+                        var col = row.total === 0 ? '#f5f0e6' : stops[ratio <= 0.25 ? 0 : (ratio <= 0.55 ? 1 : (ratio <= 0.82 ? 2 : 3))];
+                        L.polygon(lls.length === 1 ? lls[0] : lls, {
+                            color: '#1f5f5b', weight: 1.5, fillColor: col, fillOpacity: row.total === 0 ? 0.14 : (0.28 + ratio * 0.34), interactive: false
+                        }).addTo(lyDataGroup);
+                    });
+                }
+            }
+
+            layers.forEach(function (l) {
+                if (l.geomType === 'point') {
+                    if (ly.thematicMode === 'heat') {
+                        l.features.forEach(function (f) {
+                            if (f.geometry && Array.isArray(f.geometry.coordinates)) heatPts.push(f.geometry.coordinates);
+                        });
+                        return;
+                    }
+                    if (ly.thematicMode === 'cluster' && typeof L.markerClusterGroup === 'function') {
+                        var cg = L.markerClusterGroup({
+                            maxClusterRadius: 55, showCoverageOnHover: false, zoomToBoundsOnClick: false,
+                            iconCreateFunction: function (cl) {
+                                var n = cl.getChildCount();
+                                var s = n < 10 ? 24 : n < 30 ? 30 : 36;
+                                return L.divIcon({
+                                    html: '<div style="width:' + s + 'px;height:' + s + 'px;line-height:' + s + 'px;border-radius:50%;text-align:center;color:#fff;font-weight:700;font-size:11px;background:' + l.color + ';border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.25)">' + n + '</div>',
+                                    className: 'mc-wrap', iconSize: L.point(s, s)
+                                });
+                            }
+                        });
+                        l.features.forEach(function (f) {
+                            if (f.geometry && Array.isArray(f.geometry.coordinates)) {
+                                cg.addLayer(L.circleMarker(lyToCoord(f.geometry.coordinates), { radius: 4.5, color: '#fff', weight: 1.2, fillColor: l.color, fillOpacity: 0.92, interactive: false }));
+                            }
+                        });
+                        cg.addTo(lyDataGroup);
+                        return;
+                    }
+                    l.features.forEach(function (f) {
+                        if (f.geometry && Array.isArray(f.geometry.coordinates)) {
+                            L.circleMarker(lyToCoord(f.geometry.coordinates), { radius: 4.2, color: '#fff', weight: 1.2, fillColor: l.color, fillOpacity: 0.92, interactive: false }).addTo(lyDataGroup);
+                        }
+                    });
+                } else if (l.geomType === 'line') {
+                    l.features.forEach(function (f) {
+                        var pts = cfCoordList(f).map(lyToCoord);
+                        if (pts.length >= 2) L.polyline(pts, { color: l.color, weight: 2.8, opacity: 0.85, interactive: false }).addTo(lyDataGroup);
+                    });
+                } else if (l.geomType === 'poly') {
+                    l.features.forEach(function (f) {
+                        var pts = cfCoordList(f).map(lyToCoord);
+                        if (pts.length >= 3) L.polygon(pts, { color: l.color, weight: 1.6, fillColor: l.color, fillOpacity: 0.16, interactive: false }).addTo(lyDataGroup);
+                    });
+                }
+            });
+
+            if (lyHeatCanvas) {
+                lyHeatCanvas.style.display = (ly.thematicMode === 'heat') ? 'block' : 'none';
+                if (ly.thematicMode === 'heat') redrawLayoutHeat(heatPts);
+            }
+            refreshLegendElements();
+        }
+
+        function mountLayoutMap(mapContainer) {
+            if (lyMap) { try { lyMap.remove(); } catch (e) { } lyMap = null; }
+            mapContainer.innerHTML = '';
+            var canvasDiv = document.createElement('div');
+            canvasDiv.className = 'ly-map-canvas';
+            mapContainer.appendChild(canvasDiv);
+
+            lyMap = L.map(canvasDiv, {
+                center: map.getCenter(),
+                zoom: map.getZoom(),
+                zoomControl: false,
+                attributionControl: false,
+                preferCanvas: true,
+                zoomSnap: 0.25
+            });
+            lyDataGroup = L.layerGroup().addTo(lyMap);
+            lyRectLayer = L.layerGroup().addTo(lyMap);
+
+            // 热力覆盖画布
+            lyHeatCanvas = document.createElement('canvas');
+            lyHeatCanvas.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:480;display:none';
+            canvasDiv.appendChild(lyHeatCanvas);
+
+            // 真实几何边界裁剪/掩膜 SVG 层（fill-rule="evenodd"）
+            lyClipSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            lyClipSvg.setAttribute('class', 'ly-clip-svg');
+            canvasDiv.appendChild(lyClipSvg);
+
+            // 编辑态防穿透透明遮罩（编辑地图框外框时拦住事件，激活态隐藏透传给 Leaflet）
+            var shield = document.createElement('div');
+            shield.className = 'ly-map-shield';
+            mapContainer.appendChild(shield);
+
+            lyMap.on('move zoom moveend zoomend resize', function () {
+                updateClipMaskOverlay();
+                refreshScaleElements();
+                if (ly.thematicMode === 'heat') renderLayoutDataLayers();
+            });
+
+            // 自定义矩形框选交互
+            lyMap.on('mousedown', function (e) {
+                if (!rectDrawing) return;
+                rectStartLL = e.latlng;
+                lyRectLayer.clearLayers();
+            });
+            lyMap.on('mousemove', function (e) {
+                if (!rectDrawing || !rectStartLL) return;
+                lyRectLayer.clearLayers();
+                L.rectangle([rectStartLL, e.latlng], { color: '#2563eb', weight: 2, dashArray: '5 4', fillOpacity: 0.12 }).addTo(lyRectLayer);
+            });
+            lyMap.on('mouseup', function (e) {
+                if (!rectDrawing || !rectStartLL) return;
+                var b = L.latLngBounds(rectStartLL, e.latlng);
+                rectDrawing = false;
+                rectStartLL = null;
+                try { lyMap.dragging.enable(); } catch (err) { }
+                lyRectLayer.clearLayers();
+                if (drawRectBtn) drawRectBtn.classList.remove('active');
+                if (b.isValid()) {
+                    ly.customRect = b;
+                    lyMap.fitBounds(b, { padding: [10, 10], animate: false });
+                    toast('已按自定义矩形范围更新制图视野');
+                }
+            });
+
+            syncLayoutBasemap();
+            setTimeout(function () {
+                if (lyMap) { lyMap.invalidateSize(); updateClipMaskOverlay(); refreshScaleElements(); }
+            }, 80);
+        }
+
+        function fitLayoutExtent() {
+            if (!lyMap) return;
+            var clipF = activeClipFeature();
+            if (clipF && clipF.geometry) {
+                var polys = clipF.geometry.type === 'MultiPolygon' ? clipF.geometry.coordinates : [clipF.geometry.coordinates];
+                var b = L.latLngBounds([]);
+                polys.forEach(function (rings) {
+                    (rings[0] || []).forEach(function (c) { b.extend(lyToCoord(c)); });
+                });
+                if (b.isValid()) {
+                    lyMap.fitBounds(b, { padding: [22, 22], animate: false });
+                    updateClipMaskOverlay();
+                    refreshScaleElements();
+                    return;
+                }
+            }
+            if (ly.extentMode === 'rect' && ly.customRect && ly.customRect.isValid()) {
+                lyMap.fitBounds(ly.customRect, { padding: [12, 12], animate: false });
+                return;
+            }
+            lyMap.setView(map.getCenter(), map.getZoom(), { animate: false });
+            refreshScaleElements();
+        }
+
+        // ---- 7. 毫米级自由排版渲染与拖拽/8向缩放 + 5mm 网格吸附 + 对齐参考线 ----
+        function renderElementContent(el, inner) {
+            if (el.type === 'map') {
+                inner.style.border = (el.borderWidth || 1) + 'px solid ' + (el.borderColor || '#64748b');
+                if (!inner.querySelector('.ly-map-canvas')) mountLayoutMap(inner);
+                return;
+            }
+            if (el.type === 'border') {
+                inner.innerHTML = '<div class="ly-border-box' + (el.borderStyle === 'double' ? ' double-style' : '') + '" style="border:' +
+                    (el.borderWidth || 1.5) + 'px ' + (el.borderStyle || 'solid') + ' ' + (el.borderColor || '#334155') + '"></div>';
+                return;
+            }
+            if (el.type === 'title' || el.type === 'source' || el.type === 'text') {
+                var jc = el.align === 'center' ? 'center' : (el.align === 'right' ? 'flex-end' : 'flex-start');
+                inner.innerHTML = '<div class="ly-' + el.type + '-box" style="justify-content:' + jc + ';text-align:' + (el.align || 'left') +
+                    ';font-size:' + (el.fontSize || 12) + 'px;color:' + esc(el.color || '#0f172a') +
+                    ';font-weight:' + (el.bold ? '700' : '400') + ';font-family:' + esc(el.fontFamily || 'inherit') +
+                    ';background:' + esc(el.bg || 'transparent') + '">' + esc(el.text || '') + '</div>';
+                return;
+            }
+            if (el.type === 'north') {
+                inner.innerHTML = '<div class="ly-north-box">' + northSvgHtml(el.northStyle || 'arrow', el.color || '#0f172a') + '</div>';
+                return;
+            }
+            if (el.type === 'legend') {
+                var items = computeLegendItems().filter(function (it) { return !(el.hiddenItems && el.hiddenItems[it.key]); });
+                var layCls = el.legLayout === 'cols-2' ? ' cols-2' : (el.legLayout === 'row-h' ? ' row-h' : '');
+                var body = items.length ? items.map(function (it) {
+                    var sym = it.kind === 'ramp'
+                        ? '<span class="ly-leg-ramp" style="background:' + it.css + '"></span>'
+                        : (it.kind === 'line'
+                            ? '<span class="ly-leg-line" style="background:' + esc(it.color) + '"></span>'
+                            : (it.kind === 'poly'
+                                ? '<span class="ly-leg-poly" style="border-color:' + esc(it.color) + ';background:' + esc(it.color) + '22"></span>'
+                                : '<span class="ly-leg-dot" style="background:' + esc(it.color) + '"></span>'));
+                    return '<span class="ly-leg-item">' + sym + '<span>' + esc(it.label) + '</span></span>';
+                }).join('') : '<span class="ly-leg-item" style="color:#94a3b8">暂无图例项</span>';
+                inner.innerHTML = '<div class="ly-legend-box"><div class="ly-leg-title">' + esc(el.title || '图例') + '</div><div class="ly-leg-items' + layCls + '">' + body + '</div></div>';
+                return;
+            }
+            if (el.type === 'scalebar') {
+                var sc = computeRealScale();
+                var segW = (sc.barMm / sc.segs).toFixed(2) + 'mm';
+                var segs = '';
+                for (var i = 0; i < sc.segs; i++) segs += '<span class="ly-scale-seg" style="width:' + segW + '"></span>';
+                inner.innerHTML = '<div class="ly-scale-box">' +
+                    '<div class="ly-scale-ratio">1 : ' + sc.denom.toLocaleString() + '</div>' +
+                    '<div class="ly-scale-bar" style="width:' + sc.barMm.toFixed(2) + 'mm">' + segs + '</div>' +
+                    '<div class="ly-scale-ticks" style="width:' + sc.barMm.toFixed(2) + 'mm"><span>0</span><span>' + esc(sc.label) + '</span></div>' +
+                    '</div>';
+            }
+        }
+
+        function refreshScaleElements() {
+            ly.elements.forEach(function (el) {
+                if (el.type !== 'scalebar') return;
+                var node = rootEl.querySelector('[data-ly-id="' + el.id + '"] > .ly-el-inner');
+                if (node) renderElementContent(el, node);
+            });
+        }
+        function refreshLegendElements() {
+            ly.elements.forEach(function (el) {
+                if (el.type !== 'legend') return;
+                var node = rootEl.querySelector('[data-ly-id="' + el.id + '"] > .ly-el-inner');
+                if (node) renderElementContent(el, node);
+            });
+        }
+
+        function applyElBoxStyle(node, el) {
+            node.style.left = el.x + 'mm';
+            node.style.top = el.y + 'mm';
+            node.style.width = el.w + 'mm';
+            node.style.height = el.h + 'mm';
+            node.style.zIndex = String(el.z || 10);
+            node.classList.toggle('selected', ly.selectedId === el.id);
+            node.classList.toggle('locked', !!el.locked);
+            node.classList.toggle('hidden-el', !el.visible);
+            node.classList.toggle('map-pan-active', el.type === 'map' && ly.mapMode === 'pan');
+        }
+
+        function renderAllElements(preserveMap) {
+            var existingMapNode = preserveMap ? rootEl.querySelector('[data-ly-type="map"]') : null;
+            if (existingMapNode && existingMapNode.parentNode) existingMapNode.parentNode.removeChild(existingMapNode);
+            rootEl.innerHTML = '';
+
+            var handlesHtml = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(function (d) {
+                return '<i class="ly-handle ' + d + '" data-ly-handle="' + d + '"></i>';
+            }).join('');
+
+            ly.elements.forEach(function (el) {
+                var node;
+                if (el.type === 'map' && existingMapNode && existingMapNode.getAttribute('data-ly-id') === el.id) {
+                    node = existingMapNode;
+                    rootEl.appendChild(node);
+                    applyElBoxStyle(node, el);
+                    var mapInner = node.querySelector('.ly-el-inner');
+                    if (mapInner) mapInner.style.border = (el.borderWidth || 1) + 'px solid ' + (el.borderColor || '#64748b');
+                    return;
+                }
+                node = document.createElement('div');
+                node.className = 'ly-el';
+                node.setAttribute('data-ly-id', el.id);
+                node.setAttribute('data-ly-type', el.type);
+                node.innerHTML = '<div class="ly-el-inner"></div>' + handlesHtml;
+                rootEl.appendChild(node);
+                applyElBoxStyle(node, el);
+                renderElementContent(el, node.querySelector('.ly-el-inner'));
+            });
+            renderElementList();
+            renderPropPanel();
+            if (lyMap) setTimeout(function () { if (lyMap) { lyMap.invalidateSize(); updateClipMaskOverlay(); refreshScaleElements(); } }, 40);
+        }
+
+        function renderElementList() {
+            if (!elListEl) return;
+            var sorted = ly.elements.slice().sort(function (a, b) { return (b.z || 0) - (a.z || 0); });
+            elListEl.innerHTML = sorted.map(function (el) {
+                var act = (ly.selectedId === el.id) ? ' active' : '';
+                return '<div class="ly-el-item' + act + '" data-ly-pick="' + esc(el.id) + '">' +
+                    '<span class="ly-el-name" title="' + esc(el.label) + '">' + (el.locked ? '🔒 ' : '') + esc(el.label) + '</span>' +
+                    '<div class="ly-el-acts">' +
+                    '<button type="button" class="ly-el-act" data-ly-act="vis" title="显隐">' + (el.visible ? '显' : '隐') + '</button>' +
+                    '<button type="button" class="ly-el-act" data-ly-act="lock" title="锁定防误拖">' + (el.locked ? '解' : '锁') + '</button>' +
+                    '<button type="button" class="ly-el-act" data-ly-act="top" title="置于顶层">顶</button>' +
+                    '<button type="button" class="ly-el-act" data-ly-act="bot" title="置于底层">底</button>' +
+                    '<button type="button" class="ly-el-act" data-ly-act="del" title="删除">×</button>' +
+                    '</div></div>';
+            }).join('');
+        }
+
+        function renderPropPanel() {
+            if (!propPanelEl) return;
+            var el = ly.elements.find(function (e) { return e.id === ly.selectedId; });
+            if (!el) {
+                propPanelEl.innerHTML = '<div class="ly-note">点击画布或列表中的任意元素编辑位置、尺寸与样式</div>';
+                return;
+            }
+            var html = '<div class="ly-prop-grid">' +
+                '<div class="ly-field"><label>X (mm)</label><input type="number" data-ly-prop="x" value="' + el.x + '" step="1"></div>' +
+                '<div class="ly-field"><label>Y (mm)</label><input type="number" data-ly-prop="y" value="' + el.y + '" step="1"></div>' +
+                '<div class="ly-field"><label>宽 W (mm)</label><input type="number" data-ly-prop="w" value="' + el.w + '" min="8" step="1"></div>' +
+                '<div class="ly-field"><label>高 H (mm)</label><input type="number" data-ly-prop="h" value="' + el.h + '" min="5" step="1"></div>' +
+                '</div>';
+
+            if (el.type === 'title' || el.type === 'source' || el.type === 'text') {
+                html += '<div class="ly-field"><label>文字内容</label><textarea rows="2" data-ly-prop="text">' + esc(el.text || '') + '</textarea></div>' +
+                    '<div class="ly-prop-grid">' +
+                    '<div class="ly-field"><label>字号 (px)</label><input type="number" data-ly-prop="fontSize" value="' + (el.fontSize || 12) + '" min="8" max="42"></div>' +
+                    '<div class="ly-field"><label>文字颜色</label><input type="color" data-ly-prop="color" value="' + esc(el.color || '#0f172a') + '"></div>' +
+                    '</div>' +
+                    '<div class="ly-prop-grid">' +
+                    '<div class="ly-field"><label>对齐</label><select class="ly-select" data-ly-prop="align"><option value="left"' + (el.align === 'left' ? ' selected' : '') + '>左对齐</option><option value="center"' + (el.align === 'center' ? ' selected' : '') + '>居中</option><option value="right"' + (el.align === 'right' ? ' selected' : '') + '>右对齐</option></select></div>' +
+                    '<div class="ly-field"><label>字重</label><select class="ly-select" data-ly-prop="bold"><option value="1"' + (el.bold ? ' selected' : '') + '>加粗</option><option value="0"' + (!el.bold ? ' selected' : '') + '>常规</option></select></div>' +
+                    '</div>';
+            } else if (el.type === 'north') {
+                html += '<div class="ly-prop-grid">' +
+                    '<div class="ly-field"><label>指北针样式（挑战3）</label><select class="ly-select" data-ly-prop="northStyle">' +
+                    '<option value="arrow"' + (el.northStyle === 'arrow' ? ' selected' : '') + '>经典尖箭</option>' +
+                    '<option value="compass"' + (el.northStyle === 'compass' ? ' selected' : '') + '>指南罗盘</option>' +
+                    '<option value="minimal"' + (el.northStyle === 'minimal' ? ' selected' : '') + '>极简北标</option></select></div>' +
+                    '<div class="ly-field"><label>颜色</label><input type="color" data-ly-prop="color" value="' + esc(el.color || '#0f172a') + '"></div></div>';
+            } else if (el.type === 'border') {
+                html += '<div class="ly-prop-grid">' +
+                    '<div class="ly-field"><label>图框样式（挑战5）</label><select class="ly-select" data-ly-prop="borderStyle">' +
+                    '<option value="solid"' + (el.borderStyle === 'solid' ? ' selected' : '') + '>单线框</option>' +
+                    '<option value="double"' + (el.borderStyle === 'double' ? ' selected' : '') + '>双线框</option></select></div>' +
+                    '<div class="ly-field"><label>边框线宽</label><input type="number" data-ly-prop="borderWidth" value="' + (el.borderWidth || 1.5) + '" min="1" max="8" step="0.5"></div></div>' +
+                    '<div class="ly-field"><label>边框颜色</label><input type="color" data-ly-prop="borderColor" value="' + esc(el.borderColor || '#334155') + '"></div>';
+            } else if (el.type === 'legend') {
+                var allLegItems = computeLegendItems();
+                html += '<div class="ly-prop-grid">' +
+                    '<div class="ly-field"><label>图例标题</label><input type="text" data-ly-prop="title" value="' + esc(el.title || '图例') + '"></div>' +
+                    '<div class="ly-field"><label>排布方式（挑战4）</label><select class="ly-select" data-ly-prop="legLayout">' +
+                    '<option value="cols-1"' + (el.legLayout === 'cols-1' ? ' selected' : '') + '>单列</option>' +
+                    '<option value="cols-2"' + (el.legLayout === 'cols-2' ? ' selected' : '') + '>双列</option>' +
+                    '<option value="row-h"' + (el.legLayout === 'row-h' ? ' selected' : '') + '>横向</option></select></div></div>' +
+                    '<div class="ly-field"><label>图例项显隐</label><div class="ly-checks">' +
+                    allLegItems.map(function (it) {
+                        var on = !(el.hiddenItems && el.hiddenItems[it.key]);
+                        return '<label class="ly-chk-row"><input type="checkbox" data-ly-leg-item="' + esc(it.key) + '"' + (on ? ' checked' : '') + '>' + esc(it.label) + '</label>';
+                    }).join('') + '</div></div>';
+            } else if (el.type === 'map') {
+                html += '<div class="ly-note">当前为「' + (ly.mapMode === 'pan' ? '激活地图框（可平移缩放内部地图）' : '编辑地图框（可拖拽调整外框）') + '」模式，可在左侧随时切换。</div>';
+            }
+            propPanelEl.innerHTML = html;
+        }
+
+        // ---- 拖拽与 8 方向缩放（含 5mm 网格吸附 + 对齐参考线） ----
+        var dragOp = null;
+        function snapCoord(val, targets) {
+            if (!ly.snap) return { v: Math.round(val * 10) / 10, guide: null };
+            for (var i = 0; i < targets.length; i++) {
+                if (Math.abs(val - targets[i]) <= 2.2) return { v: targets[i], guide: targets[i] };
+            }
+            return { v: Math.round(val / 5) * 5, guide: null };
+        }
+        rootEl.addEventListener('pointerdown', function (e) {
+            if (ly.preview) return;
+            var elNode = e.target.closest('.ly-el');
+            if (!elNode) return;
+            var id = elNode.getAttribute('data-ly-id');
+            var el = ly.elements.find(function (x) { return x.id === id; });
+            if (!el) return;
+            ly.selectedId = id;
+            ly.elements.forEach(function (x) {
+                var n = rootEl.querySelector('[data-ly-id="' + x.id + '"]');
+                if (n) n.classList.toggle('selected', x.id === id);
+            });
+            renderElementList();
+            renderPropPanel();
+
+            if (el.locked || (el.type === 'map' && ly.mapMode === 'pan')) return;
+            var handle = e.target.getAttribute('data-ly-handle');
+            dragOp = {
+                id: id, el: el, node: elNode,
+                kind: handle ? 'resize' : 'move', handle: handle || '',
+                startX: e.clientX, startY: e.clientY,
+                ox: el.x, oy: el.y, ow: el.w, oh: el.h
+            };
+            e.preventDefault();
+        });
+        document.addEventListener('pointermove', function (e) {
+            if (!dragOp) return;
+            var dxMm = (e.clientX - dragOp.startX) / (MM_TO_PX * ly.zoom);
+            var dyMm = (e.clientY - dragOp.startY) / (MM_TO_PX * ly.zoom);
+            var el = dragOp.el;
+            var ps = paperSizeMm();
+            var xTargets = [ps.w / 2, ly.marginMm, ps.w - ly.marginMm];
+            var yTargets = [ps.h / 2, ly.marginMm, ps.h - ly.marginMm];
+            ly.elements.forEach(function (o) {
+                if (o.id === el.id || !o.visible) return;
+                xTargets.push(o.x, o.x + o.w);
+                yTargets.push(o.y, o.y + o.h);
+            });
+
+            var gv = null, gh = null;
+            if (dragOp.kind === 'move') {
+                var sx = snapCoord(dragOp.ox + dxMm, xTargets);
+                var sy = snapCoord(dragOp.oy + dyMm, yTargets);
+                el.x = Math.max(0, Math.min(ps.w - el.w, sx.v));
+                el.y = Math.max(0, Math.min(ps.h - el.h, sy.v));
+                gv = sx.guide; gh = sy.guide;
+            } else {
+                var h = dragOp.handle;
+                var nx = dragOp.ox, ny = dragOp.oy, nw = dragOp.ow, nh = dragOp.oh;
+                if (h.indexOf('e') >= 0) nw = Math.max(10, dragOp.ow + dxMm);
+                if (h.indexOf('s') >= 0) nh = Math.max(6, dragOp.oh + dyMm);
+                if (h.indexOf('w') >= 0) { var r = dragOp.ox + dragOp.ow; nx = Math.min(r - 10, dragOp.ox + dxMm); nw = r - nx; }
+                if (h.indexOf('n') >= 0) { var b = dragOp.oy + dragOp.oh; ny = Math.min(b - 6, dragOp.oy + dyMm); nh = b - ny; }
+                if (ly.snap) { nx = Math.round(nx); ny = Math.round(ny); nw = Math.round(nw); nh = Math.round(nh); }
+                el.x = nx; el.y = ny; el.w = nw; el.h = nh;
+            }
+            applyElBoxStyle(dragOp.node, el);
+            if (guideV) { guideV.hidden = (gv == null); if (gv != null) guideV.style.left = gv + 'mm'; }
+            if (guideH) { guideH.hidden = (gh == null); if (gh != null) guideH.style.top = gh + 'mm'; }
+        });
+        document.addEventListener('pointerup', function () {
+            if (!dragOp) return;
+            var wasMap = (dragOp.el.type === 'map');
+            dragOp = null;
+            if (guideV) guideV.hidden = true;
+            if (guideH) guideH.hidden = true;
+            renderPropPanel();
+            if (wasMap && lyMap) {
+                lyMap.invalidateSize();
+                updateClipMaskOverlay();
+                refreshScaleElements();
+            }
+        });
+
+        // ---- 8. 面板控件同步与打印输出（严格单页 A4 PDF） ----
+        function applyPaperZoom() {
+            if (paperWrap) paperWrap.style.transform = 'scale(' + ly.zoom.toFixed(2) + ')';
+            if (zoomValEl) zoomValEl.textContent = Math.round(ly.zoom * 100) + '%';
+        }
+        function applyPaperOrient(orient) {
+            ly.orient = (orient === 'portrait') ? 'portrait' : 'landscape';
+            paperEl.classList.toggle('portrait', ly.orient === 'portrait');
+            paperEl.classList.toggle('landscape', ly.orient === 'landscape');
+            paperEl.setAttribute('data-orient', ly.orient);
+            orientBtns.forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-ly-orient') === ly.orient); });
+            ly.elements = buildTemplateElements(ly.template);
+            renderAllElements(false);
+            syncPrintPageCss();
+        }
+        function syncPrintPageCss() {
+            var tag = document.getElementById('ly-print-page-style');
+            if (!tag) {
+                tag = document.createElement('style');
+                tag.id = 'ly-print-page-style';
+                document.head.appendChild(tag);
+            }
+            tag.textContent = '@page { size: A4 ' + ly.orient + '; margin: 0; }';
+        }
+        function renderLeftControls() {
+            var layers = availableDataLayers();
+            layers.forEach(function (l) {
+                if (typeof ly.layerIds[l.id] !== 'boolean') ly.layerIds[l.id] = l.defaultOn;
+            });
+            if (layerChecksEl) {
+                layerChecksEl.innerHTML = layers.map(function (l) {
+                    var on = !!ly.layerIds[l.id];
+                    return '<label class="ly-chk-row"><input type="checkbox" data-ly-layer="' + esc(l.id) + '"' + (on ? ' checked' : '') + '>' +
+                        '<span class="ly-leg-dot" style="background:' + esc(l.color) + '"></span><span>' + esc(l.label) + '</span></label>';
+                }).join('');
+            }
+            var pSrcs = availablePolygonSources();
+            if (!pSrcs.some(function (s) { return s.id === ly.polySrcId; })) {
+                ly.polySrcId = pSrcs[0] ? pSrcs[0].id : '';
+            }
+            if (polySrcSel) {
+                polySrcSel.innerHTML = pSrcs.map(function (s) {
+                    return '<option value="' + esc(s.id) + '"' + (s.id === ly.polySrcId ? ' selected' : '') + '>' + esc(s.label) + '</option>';
+                }).join('');
+            }
+            renderPolyFeatSelect();
+            if (basemapSel) basemapSel.value = String(ly.basemapIdx);
+            if (thematicSel) thematicSel.value = ly.thematicMode;
+            if (extentModeSel) extentModeSel.value = ly.extentMode;
+            if (clipModeSel) clipModeSel.value = ly.clipMode;
+            if (rectOpsBox) rectOpsBox.hidden = (ly.extentMode !== 'rect');
+            if (polyOpsBox) polyOpsBox.hidden = (ly.extentMode !== 'polygon');
+        }
+        function renderPolyFeatSelect() {
+            if (!polyFeatSel) return;
+            var pSrcs = availablePolygonSources();
+            var src = pSrcs.find(function (s) { return s.id === ly.polySrcId; }) || pSrcs[0];
+            if (!src || !src.features.length) { polyFeatSel.innerHTML = ''; return; }
+            if (ly.polyFeatIdx >= src.features.length) ly.polyFeatIdx = 0;
+            polyFeatSel.innerHTML = src.features.map(function (f, idx) {
+                var nm = (f.properties && (f.properties.name || f.properties.NAME || f.properties['名称'])) || ('区域 ' + (idx + 1));
+                return '<option value="' + idx + '"' + (idx === ly.polyFeatIdx ? ' selected' : '') + '>' + esc(nm) + '</option>';
+            }).join('');
+        }
+
+        function setPreviewMode(on) {
+            ly.preview = !!on;
+            studio.classList.toggle('preview-mode', ly.preview);
+            if (exitPreviewBtn) exitPreviewBtn.hidden = !ly.preview;
+            if (previewBtn) previewBtn.classList.toggle('active', ly.preview);
+            setTimeout(function () { if (lyMap) { lyMap.invalidateSize(); updateClipMaskOverlay(); } }, 60);
+        }
+
+        function triggerPrintPdf() {
+            syncPrintPageCss();
+            document.body.classList.add('layout-printing');
+            var done = false;
+            function doPrint() {
+                if (done) return;
+                done = true;
+                if (lyMap) { lyMap.invalidateSize(); updateClipMaskOverlay(); refreshScaleElements(); }
+                window.print();
+                setTimeout(function () { document.body.classList.remove('layout-printing'); }, 800);
+            }
+            // 等待瓦片加载就绪 + 2.5s 防死机超时兜底（gis-code-guard 门禁）
+            if (lyTile && lyTile.isLoading && lyTile.isLoading()) {
+                lyTile.once('load', doPrint);
+                setTimeout(doPrint, 2500);
+            } else {
+                setTimeout(doPrint, 120);
+            }
+        }
+        window.addEventListener('afterprint', function () {
+            document.body.classList.remove('layout-printing');
+        });
+
+        function openStudio(autoPreview) {
+            closeFloatingPanels();
+            ly.open = true;
+            ly.basemapIdx = typeof tileIdx === 'number' ? tileIdx : 0;
+            // 自动继承当前主地图的专题表达模式
+            if (window.__zoneSum && window.__zoneSum.getState && window.__zoneSum.getState().hasResult) ly.thematicMode = 'zone';
+            else if (window.__vizChart && window.__vizChart.getState) ly.thematicMode = window.__vizChart.getState().vizMode || 'plain';
+            else ly.thematicMode = 'plain';
+            ly.layerIds = {};
+            studio.hidden = false;
+            studio.classList.toggle('no-snap', !ly.snap);
+            renderLeftControls();
+            ly.elements = buildTemplateElements(ly.template);
+            ly.selectedId = 'el_map';
+            syncPrintPageCss();
+            // 自动适配当前浏览器视口缩放纸张，保证完整看见整页 A4
+            var sw = Math.max(400, window.innerWidth - 590);
+            var sh = Math.max(320, window.innerHeight - 100);
+            var ps = paperSizeMm();
+            ly.zoom = Math.max(0.5, Math.min(1.0, Math.min(sw / (ps.w * MM_TO_PX), sh / (ps.h * MM_TO_PX))));
+            applyPaperZoom();
+            renderAllElements(false);
+            setPreviewMode(!!autoPreview);
+        }
+        function closeStudio() {
+            setPreviewMode(false);
+            ly.open = false;
+            studio.hidden = true;
+            if (lyMap) { try { lyMap.remove(); } catch (e) { } lyMap = null; }
+            lyTile = null; lyDataGroup = null; lyClipSvg = null; lyHeatCanvas = null;
+            setTimeout(function () { try { map.invalidateSize(); } catch (e) { } }, 60);
+        }
+
+        // ---- 事件绑定 ----
+        if (btnOpen) btnOpen.addEventListener('click', function () { openStudio(false); });
+        if (btnQuickPreview) btnQuickPreview.addEventListener('click', function () { openStudio(true); });
+        if (btnBack) btnBack.addEventListener('click', closeStudio);
+        orientBtns.forEach(function (b) { b.addEventListener('click', function () { applyPaperOrient(b.getAttribute('data-ly-orient')); }); });
+        if (templateSel) templateSel.addEventListener('change', function () {
+            ly.template = this.value || 'clean';
+            ly.elements = buildTemplateElements(ly.template);
+            renderAllElements(false);
+            toast('已套用「' + (ly.template === 'academic' ? '学术标准' : '简洁现代') + '」布局模板');
+        });
+        insertBtns.forEach(function (b) {
+            b.addEventListener('click', function () {
+                var tp = b.getAttribute('data-ly-insert');
+                var ps = paperSizeMm();
+                if (tp === 'map' && ly.elements.some(function (e) { return e.type === 'map'; })) {
+                    toast('画布中已存在主地图框', true); return;
+                }
+                var id = 'el_' + tp + '_' + (seqId++);
+                var base = { id: id, type: tp, visible: true, locked: false, z: 50 + seqId };
+                if (tp === 'title') Object.assign(base, { label: '地图标题', x: 40, y: 12, w: ps.w - 80, h: 12, text: inferDefaultTitle(), fontSize: 17, color: '#0f172a', bold: true, align: 'center', fontFamily: 'inherit', bg: 'transparent' });
+                else if (tp === 'legend') Object.assign(base, { label: '图例', x: ps.w - 66, y: ps.h - 52, w: 54, h: 34, legLayout: 'cols-1', title: '图例', hiddenItems: {} });
+                else if (tp === 'scalebar') Object.assign(base, { label: '比例尺', x: 16, y: ps.h - 32, w: 48, h: 14 });
+                else if (tp === 'north') Object.assign(base, { label: '指北针', x: ps.w - 30, y: 26, w: 15, h: 18, northStyle: 'arrow', color: '#0f172a' });
+                else if (tp === 'source') Object.assign(base, { label: '数据来源', x: 14, y: ps.h - 19, w: 150, h: 9, text: '数据来源：公共服务设施 POI 与导入 GeoJSON', fontSize: 9.5, color: '#475569', bold: false, align: 'left', fontFamily: 'inherit', bg: 'transparent' });
+                else if (tp === 'text') Object.assign(base, { label: '自定义文本', x: 20, y: 24, w: 68, h: 10, text: '制图人：佘磊 · ' + todayStr(), fontSize: 10.5, color: '#334155', bold: false, align: 'left', fontFamily: 'inherit', bg: 'rgba(255,255,255,0.8)' });
+                else if (tp === 'border') Object.assign(base, { label: '图框', x: ly.marginMm, y: ly.marginMm, w: ps.w - ly.marginMm * 2, h: ps.h - ly.marginMm * 2, z: 2, borderStyle: 'solid', borderWidth: 1.5, borderColor: '#334155' });
+                else if (tp === 'map') Object.assign(base, { label: '主地图框', x: 12, y: 24, w: ps.w - 24, h: ps.h - 44, z: 10, borderColor: '#64748b', borderWidth: 1 });
+                ly.elements.push(base);
+                ly.selectedId = id;
+                renderAllElements(tp !== 'map');
+            });
+        });
+        if (snapBtn) snapBtn.addEventListener('click', function () {
+            ly.snap = !ly.snap;
+            snapBtn.classList.toggle('active', ly.snap);
+            studio.classList.toggle('no-snap', !ly.snap);
+        });
+        if (zoomOutBtn) zoomOutBtn.addEventListener('click', function () { ly.zoom = Math.max(0.5, ly.zoom - 0.1); applyPaperZoom(); });
+        if (zoomInBtn) zoomInBtn.addEventListener('click', function () { ly.zoom = Math.min(1.5, ly.zoom + 0.1); applyPaperZoom(); });
+        if (previewBtn) previewBtn.addEventListener('click', function () { setPreviewMode(!ly.preview); });
+        if (exitPreviewBtn) exitPreviewBtn.addEventListener('click', function () { setPreviewMode(false); });
+        if (printBtn) printBtn.addEventListener('click', triggerPrintPdf);
+
+        function setMapInteractMode(m) {
+            ly.mapMode = (m === 'pan') ? 'pan' : 'edit';
+            if (mapModeEditBtn) mapModeEditBtn.classList.toggle('active', ly.mapMode === 'edit');
+            if (mapModePanBtn) mapModePanBtn.classList.toggle('active', ly.mapMode === 'pan');
+            var mapNode = rootEl.querySelector('[data-ly-type="map"]');
+            if (mapNode) mapNode.classList.toggle('map-pan-active', ly.mapMode === 'pan');
+            renderPropPanel();
+        }
+        if (mapModeEditBtn) mapModeEditBtn.addEventListener('click', function () { setMapInteractMode('edit'); });
+        if (mapModePanBtn) mapModePanBtn.addEventListener('click', function () { setMapInteractMode('pan'); });
+        if (scalePresetSel) scalePresetSel.addEventListener('change', function () {
+            var v = Number(this.value);
+            if (v > 0) applyTargetScale(v);
+        });
+        if (fitExtentBtn) fitExtentBtn.addEventListener('click', fitLayoutExtent);
+        if (extentModeSel) extentModeSel.addEventListener('change', function () {
+            ly.extentMode = this.value || 'current';
+            if (rectOpsBox) rectOpsBox.hidden = (ly.extentMode !== 'rect');
+            if (polyOpsBox) polyOpsBox.hidden = (ly.extentMode !== 'polygon');
+            if (ly.extentMode === 'polygon') fitLayoutExtent();
+            updateClipMaskOverlay();
+            refreshLegendElements();
+        });
+        if (drawRectBtn) drawRectBtn.addEventListener('click', function () {
+            setMapInteractMode('pan');
+            rectDrawing = !rectDrawing;
+            drawRectBtn.classList.toggle('active', rectDrawing);
+            if (lyMap) {
+                if (rectDrawing) lyMap.dragging.disable();
+                else lyMap.dragging.enable();
+            }
+            if (rectDrawing) toast('请在地图框内按住鼠标左键拖拽自定义制图矩形');
+        });
+        if (polySrcSel) polySrcSel.addEventListener('change', function () {
+            ly.polySrcId = this.value;
+            ly.polyFeatIdx = 0;
+            renderPolyFeatSelect();
+            fitLayoutExtent();
+            updateClipMaskOverlay();
+        });
+        if (polyFeatSel) polyFeatSel.addEventListener('change', function () {
+            ly.polyFeatIdx = Number(this.value) || 0;
+            fitLayoutExtent();
+            updateClipMaskOverlay();
+        });
+        if (clipModeSel) clipModeSel.addEventListener('change', function () {
+            ly.clipMode = this.value || 'full';
+            updateClipMaskOverlay();
+        });
+        if (basemapSel) basemapSel.addEventListener('change', function () {
+            ly.basemapIdx = Number(this.value);
+            syncLayoutBasemap();
+        });
+        if (thematicSel) thematicSel.addEventListener('change', function () {
+            ly.thematicMode = this.value || 'plain';
+            renderLayoutDataLayers();
+        });
+        if (layerChecksEl) layerChecksEl.addEventListener('change', function (e) {
+            var cb = e.target;
+            var k = cb && cb.getAttribute ? cb.getAttribute('data-ly-layer') : null;
+            if (!k) return;
+            ly.layerIds[k] = !!cb.checked;
+            renderLayoutDataLayers();
+        });
+        if (marginRange) marginRange.addEventListener('input', function () {
+            ly.marginMm = Number(this.value) || 8;
+            if (marginValEl) marginValEl.textContent = ly.marginMm + ' mm';
+            var ps = paperSizeMm();
+            var borderEl = ly.elements.find(function (e) { return e.type === 'border'; });
+            if (borderEl) {
+                borderEl.x = ly.marginMm; borderEl.y = ly.marginMm;
+                borderEl.w = ps.w - ly.marginMm * 2; borderEl.h = ps.h - ly.marginMm * 2;
+                var n = rootEl.querySelector('[data-ly-id="' + borderEl.id + '"]');
+                if (n) applyElBoxStyle(n, borderEl);
+            }
+        });
+
+        // 右侧元素列表操作
+        if (elListEl) elListEl.addEventListener('click', function (e) {
+            var row = e.target.closest('[data-ly-pick]');
+            if (!row) return;
+            var id = row.getAttribute('data-ly-pick');
+            var el = ly.elements.find(function (x) { return x.id === id; });
+            if (!el) return;
+            var actBtn = e.target.closest('[data-ly-act]');
+            if (actBtn) {
+                var act = actBtn.getAttribute('data-ly-act');
+                if (act === 'vis') el.visible = !el.visible;
+                else if (act === 'lock') el.locked = !el.locked;
+                else if (act === 'top') el.z = Math.max.apply(null, ly.elements.map(function (x) { return x.z || 1; })) + 1;
+                else if (act === 'bot') el.z = Math.max(1, Math.min.apply(null, ly.elements.map(function (x) { return x.z || 10; })) - 1);
+                else if (act === 'del') {
+                    ly.elements = ly.elements.filter(function (x) { return x.id !== id; });
+                    if (ly.selectedId === id) ly.selectedId = null;
+                    if (el.type === 'map' && lyMap) { try { lyMap.remove(); } catch (err) { } lyMap = null; }
+                    renderAllElements(el.type !== 'map');
+                    return;
+                }
+                var n = rootEl.querySelector('[data-ly-id="' + id + '"]');
+                if (n) applyElBoxStyle(n, el);
+                renderElementList();
+                renderPropPanel();
+                return;
+            }
+            ly.selectedId = id;
+            ly.elements.forEach(function (x) {
+                var n = rootEl.querySelector('[data-ly-id="' + x.id + '"]');
+                if (n) n.classList.toggle('selected', x.id === id);
+            });
+            renderElementList();
+            renderPropPanel();
+        });
+
+        // 右侧属性面板双向编辑
+        if (propPanelEl) propPanelEl.addEventListener('input', function (e) {
+            var t = e.target;
+            var el = ly.elements.find(function (x) { return x.id === ly.selectedId; });
+            if (!el || !t) return;
+            var legKey = t.getAttribute('data-ly-leg-item');
+            if (legKey) {
+                el.hiddenItems = el.hiddenItems || {};
+                el.hiddenItems[legKey] = !t.checked;
+                var lNode = rootEl.querySelector('[data-ly-id="' + el.id + '"] > .ly-el-inner');
+                if (lNode) renderElementContent(el, lNode);
+                return;
+            }
+            var prop = t.getAttribute('data-ly-prop');
+            if (!prop) return;
+            if (prop === 'x' || prop === 'y' || prop === 'w' || prop === 'h' || prop === 'fontSize' || prop === 'borderWidth') {
+                el[prop] = Number(t.value) || el[prop];
+            } else if (prop === 'bold') {
+                el.bold = (t.value === '1');
+            } else {
+                el[prop] = t.value;
+            }
+            var node = rootEl.querySelector('[data-ly-id="' + el.id + '"]');
+            if (node) {
+                applyElBoxStyle(node, el);
+                if (el.type !== 'map') renderElementContent(el, node.querySelector('.ly-el-inner'));
+                else if (lyMap) { lyMap.invalidateSize(); updateClipMaskOverlay(); refreshScaleElements(); }
+            }
+        });
+        if (propPanelEl) propPanelEl.addEventListener('change', function (e) {
+            if (e.target && (e.target.tagName === 'SELECT' || e.target.type === 'checkbox')) {
+                propPanelEl.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        });
+
+        window.__layoutStudio = {
+            open: openStudio,
+            close: closeStudio,
+            handleEsc: function () { if (ly.preview) setPreviewMode(false); else closeStudio(); },
+            setOrient: applyPaperOrient,
+            setTemplate: function (tpl) {
+                ly.template = tpl || 'clean';
+                if (templateSel) templateSel.value = ly.template;
+                ly.elements = buildTemplateElements(ly.template);
+                renderAllElements(false);
+            },
+            setMapMode: setMapInteractMode,
+            setPolygonClip: function (srcId, featIdx, clipMode) {
+                ly.extentMode = 'polygon';
+                ly.polySrcId = srcId || ly.polySrcId;
+                ly.polyFeatIdx = featIdx || 0;
+                ly.clipMode = clipMode || 'clip';
+                renderLeftControls();
+                fitLayoutExtent();
+                updateClipMaskOverlay();
+                refreshLegendElements();
+            },
+            setThematic: function (m) {
+                ly.thematicMode = m || 'plain';
+                if (thematicSel) thematicSel.value = ly.thematicMode;
+                renderLayoutDataLayers();
+            },
+            setPreview: setPreviewMode,
+            setZoom: function (z) { ly.zoom = Math.max(0.5, Math.min(1.5, z)); applyPaperZoom(); },
+            getState: function () {
+                return {
+                    open: ly.open,
+                    orient: ly.orient,
+                    zoom: ly.zoom,
+                    preview: ly.preview,
+                    mapMode: ly.mapMode,
+                    extentMode: ly.extentMode,
+                    clipMode: ly.clipMode,
+                    thematicMode: ly.thematicMode,
+                    scaleDenom: ly.lastScaleDenom,
+                    elementCount: ly.elements.length,
+                    clipSvgPaths: lyClipSvg ? lyClipSvg.querySelectorAll('path').length : 0,
+                    elements: ly.elements.map(function (e) { return { id: e.id, type: e.type, x: e.x, y: e.y, w: e.w, h: e.h, visible: e.visible, locked: e.locked }; })
                 };
             }
         };
