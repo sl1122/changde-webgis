@@ -15,7 +15,7 @@ from urllib.parse import unquote
 
 import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from core import (
@@ -33,7 +33,9 @@ SAMPLE_DIR = BASE_DIR / "sample_data"
 app = FastAPI(
     title="常德 WebGIS · Python GeoJSON 地图浏览器",
     description="融合常德公共服务 WebGIS 与《Python 程序设计》GeoJSON 地图浏览器（FastAPI + GeoPandas + Shapely + PyProj）。",
-    version="1.47.0",
+    version="1.50.0",
+    docs_url=None,
+    redoc_url=None,
 )
 
 layer_manager = LayerManager()
@@ -128,6 +130,76 @@ async def delete_layer(layer_id: str):
     if not layer_manager.remove_layer(layer_id):
         raise HTTPException(status_code=404, detail="未找到指定图层")
     return {"ok": True, "layer_id": layer_id}
+
+
+@app.get("/docs", response_class=HTMLResponse, include_in_schema=False)
+async def custom_api_docs():
+    """零外网 CDN 依赖的内置交互式 OpenAPI 文档页（永不白屏崩溃，风格与主站统一）。"""
+    html = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API 接口文档 · 常德 WebGIS & Python GIS Studio</title>
+<style>
+@font-face{font-family:"GeistSans";src:url("/fonts/Geist_Variable.woff2") format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"GeistMono";src:url("/fonts/GeistMono_Variable.woff2") format("woff2");font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;background:#fafafa;color:#0a0a0a;font-family:"GeistSans","MiSans","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6}
+.hd{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.86);backdrop-filter:blur(16px);border-bottom:1px solid #e5e5e5;padding:14px 28px;display:flex;align-items:center;justify-content:space-between}
+.hd h1{margin:0;font-size:16px;font-weight:700}
+.hd a{text-decoration:none;padding:6px 12px;border-radius:8px;background:#171717;color:#fafafa;font-size:12px;font-weight:600}
+.wrap{max-width:920px;margin:28px auto;padding:0 20px 60px}
+.meta{background:#fff;border:1px solid #e5e5e5;border-radius:12px;padding:16px 20px;margin-bottom:20px;font-size:13px;color:#525252}
+.ep{background:#fff;border:1px solid #e5e5e5;border-radius:12px;padding:14px 18px;margin-bottom:12px}
+.ep-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.m{font-family:"GeistMono",monospace;font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;text-transform:uppercase}
+.m-get{background:#ecfdf5;color:#047857;border:1px solid #a7f3d0}
+.m-post{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe}
+.m-patch{background:#fefce8;color:#a16207;border:1px solid #fde047}
+.m-delete{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
+.path{font-family:"GeistMono",monospace;font-size:13.5px;font-weight:600;color:#0a0a0a}
+.desc{margin:6px 0 0;font-size:12.5px;color:#525252}
+.try-btn{margin-left:auto;padding:4px 10px;border-radius:7px;border:1px solid #e5e5e5;background:#fafafa;color:#171717;font-size:11.5px;font-weight:600;cursor:pointer}
+.try-btn:hover{background:#171717;color:#fafafa;border-color:#171717}
+pre{margin:10px 0 0;padding:10px 12px;border-radius:8px;background:#0a0a0a;color:#e5e5e5;font-family:"GeistMono",monospace;font-size:11.5px;overflow:auto;max-height:220px;display:none}
+</style>
+</head>
+<body>
+<header class="hd">
+  <h1>OpenAPI 接口文档 · Python GeoJSON 地图浏览器</h1>
+  <a href="/">← 返回地图系统</a>
+</header>
+<main class="wrap">
+  <div class="meta" id="meta">正在从同源 <code>/openapi.json</code> 加载接口规范…</div>
+  <div id="list"></div>
+</main>
+<script>
+fetch('/openapi.json').then(r=>r.json()).then(spec=>{
+  document.getElementById('meta').innerHTML='<strong>'+spec.info.title+'</strong> (v'+spec.info.version+')<br>'+(spec.info.description||'');
+  const box=document.getElementById('list');
+  Object.entries(spec.paths||{}).forEach(([p,methods])=>{
+    if(!p.startsWith('/api/')) return;
+    Object.entries(methods).forEach(([m,info])=>{
+      const card=document.createElement('div');
+      card.className='ep';
+      const canTry=(m==='get');
+      card.innerHTML='<div class="ep-top"><span class="m m-'+m+'">'+m+'</span><span class="path">'+p+'</span>'+(canTry?'<button class="try-btn">在线试调</button>':'')+'</div><p class="desc">'+(info.summary||info.operationId||'')+'</p><pre></pre>';
+      if(canTry){
+        const btn=card.querySelector('.try-btn'), pre=card.querySelector('pre');
+        btn.onclick=()=>{
+          pre.style.display='block'; pre.textContent='请求中…';
+          fetch(p).then(r=>r.json()).then(d=>{pre.textContent=JSON.stringify(d,null,2);}).catch(e=>{pre.textContent=String(e);});
+        };
+      }
+      box.appendChild(card);
+    });
+  });
+}).catch(e=>{document.getElementById('meta').textContent='加载 /openapi.json 失败：'+e;});
+</script>
+</body>
+</html>"""
+    return HTMLResponse(content=html)
 
 
 @app.get("/")

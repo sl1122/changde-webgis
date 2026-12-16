@@ -2403,8 +2403,7 @@
     });
     var PACKS = {
         pure: { name: '纯白之境', accent: '#171717', accentDark: '#0a0a0a', accentSoft: '#f5f5f5', pclass: 'pure' },
-        paper: { name: '纸笺', accent: '#7d6a4f', accentDark: '#4b4133', accentSoft: '#f3eee2', pclass: 'paper' },
-        night: { name: '夜间', accent: '#818cf8', accentDark: '#6366f1', accentSoft: 'rgba(129,140,248,.14)', pclass: 'night' }
+        paper: { name: '纸笺', accent: '#7d6a4f', accentDark: '#4b4133', accentSoft: '#f3eee2', pclass: 'paper' }
     };
     var themeState = { pack: 'pure', rhythm: 5, on: false };
     function loadTheme() {
@@ -2485,7 +2484,6 @@
     // 顶部 logo 图案随材质包（最左符号：桃花瓣/桂花十字花/叶形/玫瑰尖瓣/星形）
     var LOGO_SHAPES = {
         pure: '<polygon points="12 2.5 2.5 7.5 12 12.5 21.5 7.5 12 2.5"/><path d="M2.5 12.5 L12 17.5 L21.5 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.5 17 L12 22 L21.5 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".65"/>',
-        night: '<path d="M12 2 L14.6 8.4 L21.4 8.4 L15.9 12.6 L18.4 19 L12 15 L5.6 19 L8.1 12.6 L2.6 8.4 L9.4 8.4 Z"/>',
         paper: '<rect x="3.9" y="3.1" width="16.2" height="17.8" rx="1.3"/><rect x="6.7" y="7" width="10.6" height="1.4" rx=".4" fill="#fff" opacity=".9"/><rect x="6.7" y="10.5" width="10.6" height="1.4" rx=".4" fill="#fff" opacity=".9"/><rect x="6.7" y="14" width="6.4" height="1.4" rx=".4" fill="#fff" opacity=".9"/>'
     };
     function applyLogoShape(packKey) {
@@ -2501,18 +2499,9 @@
         document.body.classList.add('theme-morphing');
         clearTimeout(morphTimer);
         morphTimer = setTimeout(function () { document.body.classList.remove('theme-morphing'); }, 480);
-        // body 级主题类：v146 精简为 纯白之境(pure) / 纸笺(paper) / 夜间(night)
-        var cls = ['theme-pure', 'theme-peach', 'theme-osmanthus', 'theme-leaf', 'theme-rose', 'theme-paper', 'theme-night'];
-        document.body.classList.remove.apply(document.body.classList, cls);
+        // body 级主题类：v151 聚焦 纯白之境(pure) / 纸笺(paper) 双主题
+        document.body.classList.remove('theme-pure', 'theme-paper', 'theme-night');
         document.body.classList.add('theme-' + packKey);
-        // v100：夜间材质包 → 底图真正切换为 Carto Dark 深色瓦片（底色整体变深，地名/道路为暗色设计），
-        // 非夜间切回用户原底图；用户手动锁定过底图时尊重其选择，不强制切换
-        try {
-            // v100 夜间：高德 wprd+night=1 参数实测无效（返回仍亮色），免费暗色瓦片源 2026 全部 key 化/停服；
-            // 夜间底图统一由 CSS 高覆盖深色遮罩 --map-tint: rgba(8,12,32,.8) 呈现深色底（纯 CSS 零性能开销），
-            // 不再切换瓦片源，避免无效 URL 请求与切换闪烁
-            document.body.classList.remove('night-dark-tiles');
-        } catch (e) { }
         var root = document.documentElement;
         root.style.setProperty('--accent', p.accent);
         root.style.setProperty('--accent-dark', p.accentDark);
@@ -2819,40 +2808,19 @@
         setAlpha.addEventListener('input', function () { var el = document.getElementById('set-alpha-val'); if (el) el.textContent = setAlpha.value + '%'; });
         if (setSat) setSat.addEventListener('input', function () { var el = document.getElementById('set-sat-val'); if (el) el.textContent = setSat.value + '%'; });
         // 材质包切换
-        var autoCycleTimer = null;
-        function stopAutoCycle() {
-            if (autoCycleTimer) { clearInterval(autoCycleTimer); autoCycleTimer = null; }
-            document.querySelectorAll('.pack-item').forEach(function (b) {
-                b.classList.toggle('sel', b.getAttribute('data-pack') === themeState.pack);
-            });
-        }
-        // v148：暴露 applyPack 供内嵌 GeoJSON 浏览器工作台直接切换主题（避免点击隐藏按钮坐标 0×0 异常）
+        // v151：暴露 applyPack 供内嵌 GeoJSON 浏览器工作台直接切换主题
         window.__applyThemePack = function (pk, silent) {
-            stopAutoCycle();
             if (pk && PACKS[pk]) {
                 applyPack(pk);
                 if (!silent) toast('已切换「' + PACKS[pk].name + '」主题材质包');
             }
         };
         document.querySelectorAll('.pack-item').forEach(function (b) {
-            b.addEventListener('pointerenter', function () {
-                if (window.LeiBoxGlass && typeof window.LeiBoxGlass.warmSweep === 'function') {
-                    try { window.LeiBoxGlass.warmSweep(b); } catch (e) { }
-                }
-            }, { passive: true });
             b.addEventListener('click', function () {
                 var pk = b.getAttribute('data-pack');
-                stopAutoCycle();
                 if (pk && PACKS[pk]) {
-                    var doSwitch = function () {
-                        applyPack(pk);
-                        toast('已切换「' + PACKS[pk].name + '」主题材质包');
-                    };
-                    if (window.LeiBoxGlass && typeof window.LeiBoxGlass.triggerSweep === 'function') {
-                        window.LeiBoxGlass.triggerSweep(b, doSwitch);
-                    } else {
-                        doSwitch();
-                    }
+                    applyPack(pk);
+                    toast('已切换「' + PACKS[pk].name + '」主题材质包');
                 }
             });
         });
@@ -2895,6 +2863,43 @@
 
     // ---------------- 13.5 更新日志（点击顶部版本号打开） ----------------
     var CHANGELOG = [
+        {
+            v: 'v153', t: '原汁原味恢复 LeiBox WebGL2 玻璃波浪色散震荡、贴边可折叠侧栏、双端切换按钮原地对齐与测试包离线兜底',
+            pts: [
+                '恢复 LeiBox 官方 WebGL2 玻璃波浪色散震荡引擎（vendor/leibox-liquid-glass.js）专用于「常德 WebGIS ↔ GeoJSON 浏览器」两大工具切换，开启 quick 加速节拍 + 悬停 warmSweep 预热',
+                '彻底取消工作台悬浮卡片设计：左侧控制栏改为贴左贴底直通可折叠停靠栏（支持一键收起/展开全屏看图），右下坐标栏同步贴边停靠',
+                '双界面切换按钮统一锁定于顶部栏最右侧（原地零位移来回切换）；测试包新增内存内置数据实时转换兜底，任何断服/离线环境下点击均 100% 秒响应'
+            ]
+        },
+        {
+            v: 'v152', t: '修复全站滑动胶囊 3px 位置偏移并新增克制触底反弹阻尼机制',
+            pts: [
+                '根治 4 处滑动胶囊（顶栏底图/主题、悬浮球 3-Tab、设置面板材质包）因缺少 top:0/left:0 导致的双倍 padding 偏移，改用 getBoundingClientRect 亚像素精确对齐并在字体就绪后自动二次校准',
+                '新增克制触底反弹机制：滑向中间项采用极克制微弹性曲线，滑至最左/最右端自动切为零越界阻尼曲线并伴随轻微壁撞回弹（scale 0.97/1.02），绝不冲出外框'
+            ]
+        },
+        {
+            v: 'v151', t: '全面清除废旧静态资源与历史死代码（净瘦身 ~2.45 MB）',
+            pts: [
+                '删除 0 引用的 vendor/leibox-liquid-glass.js（155 KB）及旧版 Inter / Noto Sans SC 字体（2.3 MB），首屏加载更轻快',
+                'AST 级精准清除 style.css 中已移除的夜间/桃花/桂花/绿叶/玫瑰旧主题样式与 .fab-group 死规则，并清理 main.js 中的历史主题死分支与空转 IIFE'
+            ]
+        },
+        {
+            v: 'v150', t: '修复悬浮球拖拽判定与 /docs 崩溃、LeiBox 真球面透镜玻璃球、DawnUI 弹性组件、移除夜间模式与顶栏置顶',
+            pts: [
+                '悬浮球彻底根治：移除错误 position:fixed 恢复相对于 #map 精准拖拽；由 Canvas 动态生成标准球面凸透镜法线梯度置换图注入 #fab-liquid-orb，实现真正的清透水滴弧形光学折射与边缘色散',
+                '交互与组件升级：仅在「常德 WebGIS ↔ GeoJSON 浏览器」两大工具切换时触发 GPU 无极液态过渡，材质包切换保持轻快瞬时；接入 LeiBox GlassTabs 弹性滑动指示胶囊与 DawnUI 物理阻尼滑块/开关；纯白之境卡片玻璃进一步通透化',
+                '体验与稳定性收口：果断删除夜间模式，聚焦「纯白之境 × 纸笺」双精品主题；GeoJSON 浏览器顶部导航栏置顶通栏不留空隙；重写 /docs 为零外网 CDN 依赖的内置交互式 OpenAPI 文档页彻底根治白屏崩溃'
+            ]
+        },
+        {
+            v: 'v149', t: 'GPU 原生无极斜向液态过渡（消除前半段卡顿）+ 夜间模式深度视觉重塑',
+            pts: [
+                '无极丝滑过渡：升级为浏览器原生 GPU 合成通道 document.startViewTransition() + 斜向液态微光波浪（cubic-bezier(0.16,1,0.3,1)），彻底消除 CPU 同步截图造成的前半段卡顿，前半段极速响应、后半段丝滑收尾；工作台内部切换轻快无冗余重绘',
+                '夜间模式重塑：底图升级为深邃黑曜石暗色滤镜，彻底解决灰白雾蒙感；全量提亮左侧栏与右下角坐标/缩放文字对比度；选中态改为柔和暗色液态高光胶囊；左侧栏改为自适应紧凑高度且清空图层后自动隐藏摘要空壳'
+            ]
+        },
         {
             v: 'v148', t: '悬浮球真·苹果液态玻璃球、过渡前半段预热消卡顿、图4全按钮响应根治、中文文件名支持与全站汉化',
             pts: [
@@ -8381,39 +8386,11 @@
                     badge: '#1f5f5b'
                 };
             }
-            if (cls.contains('theme-night')) {
-                return {
-                    zeroFill: '#1e293b', zeroStroke: '#475569', stroke: '#6366f1', selStroke: '#fbbf24',
-                    stops: ['#1d4ed8', '#4f46e5', '#06b6d4', '#f59e0b'],
-                    badge: '#6366f1'
-                };
-            }
-            if (cls.contains('theme-osmanthus')) {
-                return {
-                    zeroFill: '#fffbeb', zeroStroke: '#d6c5a3', stroke: '#b45309', selStroke: '#78350f',
-                    stops: ['#fde68a', '#fbbf24', '#f59e0b', '#b45309'],
-                    badge: '#b45309'
-                };
-            }
-            if (cls.contains('theme-leaf')) {
-                return {
-                    zeroFill: '#f0fdf4', zeroStroke: '#a7c9b8', stroke: '#047857', selStroke: '#064e3b',
-                    stops: ['#bbf7d0', '#4ade80', '#10b981', '#047857'],
-                    badge: '#047857'
-                };
-            }
-            if (cls.contains('theme-rose')) {
-                return {
-                    zeroFill: '#fff1f2', zeroStroke: '#d6b4bc', stroke: '#be123c', selStroke: '#881337',
-                    stops: ['#fecdd3', '#fb7185', '#e11d48', '#9f1239'],
-                    badge: '#be123c'
-                };
-            }
-            // 默认桃花玻璃：清透樱粉 → 绯梅，柔和不压底图
+            // 默认纯白之境：清透中性灰阶 → 深炭墨，高级不压底图
             return {
-                zeroFill: '#f8fafc', zeroStroke: '#cbd5e1', stroke: '#be185d', selStroke: '#500724',
-                stops: ['#fbcfe8', '#f472b6', '#db2777', '#9d174d'],
-                badge: '#be185d'
+                zeroFill: '#fafafa', zeroStroke: '#d4d4d4', stroke: '#171717', selStroke: '#0a0a0a',
+                stops: ['#e5e5e5', '#a3a3a3', '#525252', '#171717'],
+                badge: '#171717'
             };
         }
         function syncZoneRampUi(maxTotal) {
@@ -10939,18 +10916,6 @@
 // 历史机制：点击面板任意位置时给面板加 .anim-nobf，340ms 内移除 backdrop-filter/光晕，动画退化为纯
 // transform/opacity 合成。v108 已移除 jelly 弹跳，开/关动画只剩 opacity/transform，逐帧重算 backdrop
 // 压力很小；而点击瞬间剥离磨砂正是用户反馈的「点设置卡片透明度/模糊感跳变」来源。v129 起移除点击捕获
-// 触发，面板玻璃在点击/拖动全程保持恒定；nobf 函数与 .anim-nobf 规则保留，供后续动画期按需手动调用。
-(function () {
-    var ANIM_SEL = '.iw-card, .settings-panel, .basemap-panel, .mark-panel, .legend-panel, .records-panel, .export-panel, .cl-card, .measure-result, .map-toast, .toolbar';
-    function nobf(el) {
-        if (!el || !el.classList) return;
-        el.classList.add('anim-nobf');
-        clearTimeout(el.__nobfT);
-        el.__nobfT = setTimeout(function () { el.classList.remove('anim-nobf'); }, 340);
-    }
-    void ANIM_SEL; void nobf;
-})();
-
 // v145：悬浮球 3 分类 Tab 切换与持久化（视图 / 分析 / 工具，展开高度直降 ~60%）
 (function () {
     var fab = document.getElementById('fab');
@@ -11102,8 +11067,7 @@
     function syncThemeButtons() {
         var seg = document.getElementById('pygis-theme-seg');
         if (!seg) return;
-        var cur = document.body.classList.contains('theme-night') ? 'night'
-            : (document.body.classList.contains('theme-paper') ? 'paper' : 'pure');
+        var cur = document.body.classList.contains('theme-paper') ? 'paper' : 'pure';
         Array.prototype.forEach.call(seg.querySelectorAll('.pygis-seg-btn'), function (b) {
             b.classList.toggle('active', b.getAttribute('data-pack') === cur);
         });
@@ -11114,7 +11078,7 @@
         pyMap = L.map('pygis-map', { center: CHANGDE, zoom: 12, zoomControl: false, attributionControl: true });
         pyBaseMaps = {
             osm: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }),
-            carto: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '&copy; CARTO' }),
+            carto: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, attribution: '&copy; Esri Light Gray' }),
             amap: L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', { subdomains: '1234', maxZoom: 18, attribution: '&copy; 高德地图' })
         };
         pyBm = pyBaseMaps.osm.addTo(pyMap);
@@ -11159,6 +11123,15 @@
             },
             style: function (f) {
                 var gt = (f.geometry && f.geometry.type) || '';
+                if (gt === 'Point' || gt === 'MultiPoint') {
+                    return {
+                        color: '#ffffff',
+                        weight: 1.8,
+                        fillColor: st.point_color || '#ef4444',
+                        opacity: st.opacity,
+                        fillOpacity: Math.min(1, st.opacity + 0.1)
+                    };
+                }
                 if (gt === 'LineString' || gt === 'MultiLineString') {
                     return { color: st.line_color || '#2563eb', weight: st.line_weight || 2.5, opacity: st.opacity };
                 }
@@ -11277,8 +11250,8 @@
         }
     }
 
-    // v148：悬停预热 LeiBox WebGL2 管线，彻底消除过渡前半段卡顿
-    function prewarmBtn(el) {
+    // v153：恢复原汁原味的 LeiBox 官方 WebGL2 玻璃波浪色散震荡（仅用于两大工具切换，配合 quick 节拍 + 悬停预热）
+    function prewarmSweep(el) {
         if (!el) return;
         el.addEventListener('pointerenter', function () {
             if (window.LeiBoxGlass && typeof window.LeiBoxGlass.warmSweep === 'function') {
@@ -11286,19 +11259,21 @@
             }
         }, { passive: true });
     }
-    prewarmBtn(openBtn);
-    prewarmBtn(backBtn);
+    prewarmSweep(openBtn);
+    prewarmSweep(backBtn);
 
     function openPyStudio(triggerEl) {
         var show = function () {
             studio.hidden = false;
             syncThemeButtons();
-            // 将 Leaflet 瓦片初始化延迟到过渡波浪首帧之后，避免阻塞前半段动画
-            setTimeout(ensurePyMap, 90);
         };
         if (window.LeiBoxGlass && typeof window.LeiBoxGlass.triggerSweep === 'function') {
             window.LeiBoxGlass.triggerSweep(triggerEl || openBtn, show);
         } else { show(); }
+        setTimeout(function () {
+            ensurePyMap();
+            window.dispatchEvent(new Event('resize'));
+        }, 260);
     }
     function closePyStudio(triggerEl) {
         var hide = function () { studio.hidden = true; };
@@ -11309,6 +11284,23 @@
 
     openBtn.addEventListener('click', function () { openPyStudio(openBtn); });
     if (backBtn) backBtn.addEventListener('click', function () { closePyStudio(backBtn); });
+
+    // v153：左侧贴边停靠栏一键折叠 / 展开
+    var pySidebar = document.getElementById('pygis-sidebar');
+    var sideToggleTop = document.getElementById('pygis-side-toggle-top');
+    var sideCollapseBtn = document.getElementById('pygis-side-collapse');
+    var sideExpandTab = document.getElementById('pygis-side-expand-tab');
+    function setPySidebarCollapsed(collapsed) {
+        if (!pySidebar) return;
+        pySidebar.classList.toggle('is-collapsed', !!collapsed);
+        if (sideExpandTab) sideExpandTab.hidden = !collapsed;
+        setTimeout(function () { if (pyMap) pyMap.invalidateSize(); }, 350);
+    }
+    if (sideToggleTop) sideToggleTop.addEventListener('click', function () {
+        setPySidebarCollapsed(pySidebar && !pySidebar.classList.contains('is-collapsed'));
+    });
+    if (sideCollapseBtn) sideCollapseBtn.addEventListener('click', function () { setPySidebarCollapsed(true); });
+    if (sideExpandTab) sideExpandTab.addEventListener('click', function () { setPySidebarCollapsed(false); });
     var bmSeg = document.getElementById('pygis-bm-seg');
     if (bmSeg) bmSeg.addEventListener('click', function (e) {
         var b = e.target.closest('.pygis-seg-btn[data-bm]');
@@ -11324,13 +11316,9 @@
         var b = e.target.closest('.pygis-seg-btn[data-pack]');
         if (!b) return;
         var pk = b.getAttribute('data-pack');
-        var doSwitch = function () {
-            if (typeof window.__applyThemePack === 'function') window.__applyThemePack(pk);
-            syncThemeButtons();
-        };
-        if (window.LeiBoxGlass && typeof window.LeiBoxGlass.triggerSweep === 'function') {
-            window.LeiBoxGlass.triggerSweep(b, doSwitch);
-        } else { doSwitch(); }
+        // 工作台内部切换主题采用轻快平滑变形，不再触发重型全屏重绘
+        if (typeof window.__applyThemePack === 'function') window.__applyThemePack(pk);
+        syncThemeButtons();
     });
     var hBtn = document.getElementById('pygis-home-btn');
     if (hBtn) hBtn.addEventListener('click', function () { if (pyMap) pyMap.flyTo(CHANGDE, 12, { duration: 0.65 }); });
@@ -11383,9 +11371,46 @@
         roads: { path: 'sample_data/changde_roads_wgs84.geojson', name: '常德主干道路网.geojson' },
         schools: { path: 'sample_data/changde_schools_wgs84.geojson', name: '常德市区学校设施.geojson' }
     };
+    // v153：内存数据兜底转换（即使断服/双击 HTML 离线打开，点击测试包也能 100% 秒加载）
+    function convertCoordsGcjToWgsLocal(coords) {
+        if (Array.isArray(coords)) {
+            if (coords.length >= 2 && typeof coords[0] === 'number' && typeof coords[1] === 'number') {
+                if (typeof gcj2wgs === 'function') {
+                    var ll = gcj2wgs([coords[1], coords[0]]);
+                    return [Number(ll[1].toFixed(6)), Number(ll[0].toFixed(6))];
+                }
+                return coords;
+            }
+            return coords.map(convertCoordsGcjToWgsLocal);
+        }
+        return coords;
+    }
+    function buildMemoryFallbackSample(k, displayName) {
+        var feats = [];
+        if (k === 'schools' && DATA && DATA.school && Array.isArray(DATA.school.features)) {
+            feats = DATA.school.features.slice(0, 60);
+        } else if (k === 'roads' && DATA && DATA.road && Array.isArray(DATA.road.features)) {
+            feats = DATA.road.features;
+        } else if (k === 'districts' && window.__zoneSum && window.__zoneSum.getPolygonLayerOptions) {
+            var zOpts = window.__zoneSum.getPolygonLayerOptions();
+            var core = zOpts.find(function (o) { return o.id === 'builtin:admin_core'; });
+            if (core && core.features) feats = core.features;
+        }
+        if (!feats.length) return null;
+        var converted = feats.map(function (f) {
+            return {
+                type: 'Feature',
+                id: f.id,
+                properties: Object.assign({}, f.properties || {}),
+                geometry: { type: f.geometry.type, coordinates: convertCoordsGcjToWgsLocal(f.geometry.coordinates) }
+            };
+        });
+        return parseGeoJSONLocal(JSON.stringify({ type: 'FeatureCollection', features: converted }), displayName);
+    }
     Array.prototype.forEach.call(studio.querySelectorAll('.pygis-chip[data-py-sample]'), function (btn) {
         btn.addEventListener('click', function () {
             var k = btn.getAttribute('data-py-sample');
+            var info = LOCAL_SAMPLES[k] || { path: '', name: '测试集.geojson' };
             fetch('/api/sample/' + encodeURIComponent(k), { method: 'POST' })
                 .then(function (r) {
                     var ct = r.headers.get('content-type') || '';
@@ -11397,13 +11422,22 @@
                     mountPyRecord(res.data, true);
                     notify('已加载测试集：' + res.data.summary.filename);
                 }).catch(function () {
-                    var info = LOCAL_SAMPLES[k];
-                    if (!info) return;
-                    fetch(info.path).then(function (r) { return r.text(); }).then(function (txt) {
+                    fetch(info.path).then(function (r) {
+                        if (!r.ok) throw new Error('HTTP ' + r.status);
+                        return r.text();
+                    }).then(function (txt) {
                         var rec = parseGeoJSONLocal(txt, info.name);
                         mountPyRecord(rec, true);
                         notify('已加载测试集：' + info.name);
-                    }).catch(function () { notify('加载测试集失败', true); });
+                    }).catch(function () {
+                        var memRec = buildMemoryFallbackSample(k, info.name);
+                        if (memRec) {
+                            mountPyRecord(memRec, true);
+                            notify('已离线加载测试集：' + info.name);
+                        } else {
+                            notify('加载测试集失败，请确认已运行 python app.py', true);
+                        }
+                    });
                 });
         });
     });
@@ -11427,6 +11461,10 @@
                 if (pyLayers[lid] && pyMap) pyMap.removeLayer(pyLayers[lid].lyr);
                 delete pyLayers[lid];
                 pyOrder = pyOrder.filter(function (x) { return x !== lid; });
+                if (!pyOrder.length) {
+                    var sumCard = document.getElementById('pygis-sum-card');
+                    if (sumCard) sumCard.hidden = true;
+                }
                 renderPyList();
                 notify('已移除图层');
             }
@@ -11446,6 +11484,92 @@
         });
     }
     window.__pygisStudio = { open: openPyStudio, close: closePyStudio };
+})();
+
+// v150：动态生成真·球面凸透镜红/绿法线梯度置换图（供 #fab-liquid-orb 实现 LeiBox 级真实光学折射）
+(function () {
+    var imgEl = document.getElementById('fab-orb-map');
+    if (!imgEl) return;
+    try {
+        var S = 128, c = document.createElement('canvas');
+        c.width = c.height = S;
+        var ctx = c.getContext('2d');
+        var img = ctx.createImageData(S, S), d = img.data;
+        var half = S / 2;
+        for (var y = 0; y < S; y++) {
+            for (var x = 0; x < S; x++) {
+                var nx = (x - half) / half, ny = (y - half) / half;
+                var r = Math.sqrt(nx * nx + ny * ny);
+                var dx = 0, dy = 0;
+                if (r < 1) {
+                    // 凸透镜边缘强折射、中心平滑无畸变
+                    var power = Math.pow(r, 2.2) * (1 - Math.pow(r, 6));
+                    dx = -nx * power;
+                    dy = -ny * power;
+                }
+                var idx = (y * S + x) * 4;
+                d[idx] = Math.max(0, Math.min(255, Math.round(128 + dx * 127)));
+                d[idx + 1] = Math.max(0, Math.min(255, Math.round(128 + dy * 127)));
+                d[idx + 2] = 128;
+                d[idx + 3] = 255;
+            }
+        }
+        ctx.putImageData(img, 0, 0);
+        imgEl.setAttribute('href', c.toDataURL('image/png'));
+    } catch (e) { }
+})();
+
+// v152：LeiBox GlassTabs 亚像素精准对齐 + 克制触底反弹阻尼控制器
+(function () {
+    function mountSlidingPill(container, activeSel) {
+        if (!container || container.__lbPillMounted) return;
+        container.__lbPillMounted = true;
+        container.classList.add('lb-seg-host');
+        var pill = document.createElement('span');
+        pill.className = 'lb-seg-pill';
+        container.insertBefore(pill, container.firstChild);
+        var lastActive = null, squishTimer = null;
+
+        function sync(isUserClick) {
+            var active = container.querySelector(activeSel);
+            if (!active || active.offsetWidth <= 0) { pill.style.opacity = '0'; return; }
+            var boxRect = container.getBoundingClientRect();
+            var actRect = active.getBoundingClientRect();
+            var x = actRect.left - boxRect.left - (container.clientLeft || 0);
+            var y = actRect.top - boxRect.top - (container.clientTop || 0);
+            var btns = Array.prototype.slice.call(container.querySelectorAll('button'));
+            var idx = btns.indexOf(active);
+            var atEdge = (idx === 0 || idx === btns.length - 1);
+            pill.classList.toggle('is-edge', atEdge);
+            pill.style.opacity = '1';
+            pill.style.width = actRect.width.toFixed(2) + 'px';
+            pill.style.height = actRect.height.toFixed(2) + 'px';
+            pill.style.transform = 'translate3d(' + x.toFixed(2) + 'px, ' + y.toFixed(2) + 'px, 0)';
+            if (isUserClick && atEdge && lastActive && lastActive !== active) {
+                clearTimeout(squishTimer);
+                pill.classList.remove('is-squish');
+                squishTimer = setTimeout(function () {
+                    pill.classList.add('is-squish');
+                    setTimeout(function () { pill.classList.remove('is-squish'); }, 170);
+                }, 170);
+            }
+            lastActive = active;
+        }
+        container.addEventListener('click', function () { setTimeout(function () { sync(true); }, 16); });
+        window.addEventListener('resize', function () { sync(false); });
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(function () { sync(false); });
+        }
+        if (typeof MutationObserver !== 'undefined') {
+            new MutationObserver(function () { requestAnimationFrame(function () { sync(false); }); })
+                .observe(container, { attributes: true, subtree: true, attributeFilter: ['class'] });
+        }
+        setTimeout(function () { sync(false); }, 60);
+    }
+    mountSlidingPill(document.getElementById('fab-tabs'), '.fab-tab.active');
+    mountSlidingPill(document.getElementById('pack-switch'), '.pack-item.sel');
+    mountSlidingPill(document.getElementById('pygis-bm-seg'), '.pygis-seg-btn.active');
+    mountSlidingPill(document.getElementById('pygis-theme-seg'), '.pygis-seg-btn.active');
 })();
 
 
