@@ -2,3 +2,6 @@
 _vshot.html
 _shots/
 graphify-out/
+
+__pycache__/
+*.pyc

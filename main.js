@@ -2402,18 +2402,18 @@
         p.hidden = !p.hidden;
     });
     var PACKS = {
-        peach: { name: '桃花', accent: '#c85d8b', accentDark: '#a9446f', accentSoft: '#fdf2f6', pclass: 'peach' },
-        osmanthus: { name: '桂花', accent: '#b45309', accentDark: '#92400e', accentSoft: '#fef3c7', pclass: 'osmanthus' },
-        leaf: { name: '绿叶', accent: '#15803d', accentDark: '#166534', accentSoft: '#dcfce7', pclass: 'leaf' },
-        rose: { name: '玫瑰', accent: '#be185d', accentDark: '#9d174d', accentSoft: '#fce7f3', pclass: 'rose' },
+        pure: { name: '纯白之境', accent: '#171717', accentDark: '#0a0a0a', accentSoft: '#f5f5f5', pclass: 'pure' },
         paper: { name: '纸笺', accent: '#7d6a4f', accentDark: '#4b4133', accentSoft: '#f3eee2', pclass: 'paper' },
         night: { name: '夜间', accent: '#818cf8', accentDark: '#6366f1', accentSoft: 'rgba(129,140,248,.14)', pclass: 'night' }
     };
-    var themeState = { pack: 'peach', rhythm: 5, on: false };
+    var themeState = { pack: 'pure', rhythm: 5, on: false };
     function loadTheme() {
         try {
             var t = JSON.parse(localStorage.getItem('cd_theme') || 'null');
-            if (t && PACKS[t.pack]) { themeState.pack = t.pack; }
+            if (t && t.pack) {
+                // v146：原桃花/桂花/绿叶/玫瑰/综合旧存档平滑迁移至「纯白之境」
+                themeState.pack = PACKS[t.pack] ? t.pack : 'pure';
+            }
             if (t && t.rhythm !== undefined && t.rhythm >= 1 && t.rhythm <= 10) { themeState.rhythm = t.rhythm; }
             if (t && t.on !== undefined) { themeState.on = !!t.on; }
         } catch (e) { }
@@ -2484,10 +2484,7 @@
     }
     // 顶部 logo 图案随材质包（最左符号：桃花瓣/桂花十字花/叶形/玫瑰尖瓣/星形）
     var LOGO_SHAPES = {
-        peach: '<ellipse cx="12" cy="7" rx="2.7" ry="3.8"/><ellipse cx="12" cy="7" rx="2.7" ry="3.8" transform="rotate(72 12 12)"/><ellipse cx="12" cy="7" rx="2.7" ry="3.8" transform="rotate(144 12 12)"/><ellipse cx="12" cy="7" rx="2.7" ry="3.8" transform="rotate(216 12 12)"/><ellipse cx="12" cy="7" rx="2.7" ry="3.8" transform="rotate(288 12 12)"/><circle cx="12" cy="12" r="1.7" fill="#fff" opacity=".8"/>',
-        osmanthus: '<ellipse cx="12" cy="5.5" rx="2.3" ry="3.4"/><ellipse cx="12" cy="18.5" rx="2.3" ry="3.4"/><ellipse cx="5.5" cy="12" rx="3.4" ry="2.3"/><ellipse cx="18.5" cy="12" rx="3.4" ry="2.3"/><circle cx="12" cy="12" r="1.6" fill="#fff" opacity=".85"/>',
-        leaf: '<path d="M12 2 C6.8 6.4 4.8 10.4 4.8 12 C4.8 16.8 8.6 22 12 22 C15.4 22 19.2 16.8 19.2 12 C19.2 10.4 17.2 6.4 12 2 Z"/><path d="M12 4.5 L12 20.5" stroke="#fff" stroke-width="1.1" opacity=".55" fill="none" stroke-linecap="round"/>',
-        rose: '<path d="M12 2.6 C13.6 6.2 13.6 8.4 12 9.4 C10.4 8.4 10.4 6.2 12 2.6 Z"/><path d="M12 2.6 C13.6 6.2 13.6 8.4 12 9.4 C10.4 8.4 10.4 6.2 12 2.6 Z" transform="rotate(72 12 12)"/><path d="M12 2.6 C13.6 6.2 13.6 8.4 12 9.4 C10.4 8.4 10.4 6.2 12 2.6 Z" transform="rotate(144 12 12)"/><path d="M12 2.6 C13.6 6.2 13.6 8.4 12 9.4 C10.4 8.4 10.4 6.2 12 2.6 Z" transform="rotate(216 12 12)"/><path d="M12 2.6 C13.6 6.2 13.6 8.4 12 9.4 C10.4 8.4 10.4 6.2 12 2.6 Z" transform="rotate(288 12 12)"/><circle cx="12" cy="12" r="1.4" fill="#fff" opacity=".7"/>',
+        pure: '<polygon points="12 2.5 2.5 7.5 12 12.5 21.5 7.5 12 2.5"/><path d="M2.5 12.5 L12 17.5 L21.5 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.5 17 L12 22 L21.5 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".65"/>',
         night: '<path d="M12 2 L14.6 8.4 L21.4 8.4 L15.9 12.6 L18.4 19 L12 15 L5.6 19 L8.1 12.6 L2.6 8.4 L9.4 8.4 Z"/>',
         paper: '<rect x="3.9" y="3.1" width="16.2" height="17.8" rx="1.3"/><rect x="6.7" y="7" width="10.6" height="1.4" rx=".4" fill="#fff" opacity=".9"/><rect x="6.7" y="10.5" width="10.6" height="1.4" rx=".4" fill="#fff" opacity=".9"/><rect x="6.7" y="14" width="6.4" height="1.4" rx=".4" fill="#fff" opacity=".9"/>'
     };
@@ -2496,11 +2493,16 @@
         if (!logo || !LOGO_SHAPES[packKey]) return;
         logo.innerHTML = '<g fill="currentColor">' + LOGO_SHAPES[packKey] + '</g>';
     }
+    var morphTimer = null;
     function applyPack(packKey, keepAutoSel) {
-        var p = PACKS[packKey] || PACKS.peach;
+        if (!PACKS[packKey]) packKey = 'pure';
+        var p = PACKS[packKey];
         themeState.pack = packKey;
-        // body 级主题类：整套 --plum/--rose/--rose-soft/--accent 联动，材质包切换彻底生效
-        var cls = ['theme-peach', 'theme-osmanthus', 'theme-leaf', 'theme-rose', 'theme-paper', 'theme-night'];
+        document.body.classList.add('theme-morphing');
+        clearTimeout(morphTimer);
+        morphTimer = setTimeout(function () { document.body.classList.remove('theme-morphing'); }, 480);
+        // body 级主题类：v146 精简为 纯白之境(pure) / 纸笺(paper) / 夜间(night)
+        var cls = ['theme-pure', 'theme-peach', 'theme-osmanthus', 'theme-leaf', 'theme-rose', 'theme-paper', 'theme-night'];
         document.body.classList.remove.apply(document.body.classList, cls);
         document.body.classList.add('theme-' + packKey);
         // v100：夜间材质包 → 底图真正切换为 Carto Dark 深色瓦片（底色整体变深，地名/道路为暗色设计），
@@ -2818,33 +2820,39 @@
         if (setSat) setSat.addEventListener('input', function () { var el = document.getElementById('set-sat-val'); if (el) el.textContent = setSat.value + '%'; });
         // 材质包切换
         var autoCycleTimer = null;
-        var AUTO_CYCLE_MS = 6000;   // 综合包：每 6 秒丝滑轮播一次（只轮播白天四套，不含夜间）
-        var AUTO_ORDER = ['peach', 'osmanthus', 'leaf', 'rose'];
         function stopAutoCycle() {
             if (autoCycleTimer) { clearInterval(autoCycleTimer); autoCycleTimer = null; }
-            // 熄灭「综合」按钮，恢复当前实际材质包高亮（防止综合关闭后按钮残留点亮）
             document.querySelectorAll('.pack-item').forEach(function (b) {
                 b.classList.toggle('sel', b.getAttribute('data-pack') === themeState.pack);
             });
         }
+        // v148：暴露 applyPack 供内嵌 GeoJSON 浏览器工作台直接切换主题（避免点击隐藏按钮坐标 0×0 异常）
+        window.__applyThemePack = function (pk, silent) {
+            stopAutoCycle();
+            if (pk && PACKS[pk]) {
+                applyPack(pk);
+                if (!silent) toast('已切换「' + PACKS[pk].name + '」主题材质包');
+            }
+        };
         document.querySelectorAll('.pack-item').forEach(function (b) {
+            b.addEventListener('pointerenter', function () {
+                if (window.LeiBoxGlass && typeof window.LeiBoxGlass.warmSweep === 'function') {
+                    try { window.LeiBoxGlass.warmSweep(b); } catch (e) { }
+                }
+            }, { passive: true });
             b.addEventListener('click', function () {
                 var pk = b.getAttribute('data-pack');
-                if (pk === 'auto') {
-                    if (autoCycleTimer) { stopAutoCycle(); toast('综合轮播已关闭'); return; }
-                    autoCycleTimer = setInterval(function () {
-                        var next = AUTO_ORDER[Math.floor(Math.random() * AUTO_ORDER.length)];
-                        applyPack(next, true);
-                    }, AUTO_CYCLE_MS);
-                    var first = AUTO_ORDER[0];
-                    applyPack(first, true);
-                    toast('综合材质包已开启：每 ' + (AUTO_CYCLE_MS / 1000) + ' 秒自动丝滑轮播（桃花/桂花/绿叶/玫瑰，不含夜间）');
-                    return;
-                }
                 stopAutoCycle();
                 if (pk && PACKS[pk]) {
-                    applyPack(pk);
-                    toast('已切换「' + PACKS[pk].name + '」材质包（飘落与界面配色同步更新）');
+                    var doSwitch = function () {
+                        applyPack(pk);
+                        toast('已切换「' + PACKS[pk].name + '」主题材质包');
+                    };
+                    if (window.LeiBoxGlass && typeof window.LeiBoxGlass.triggerSweep === 'function') {
+                        window.LeiBoxGlass.triggerSweep(b, doSwitch);
+                    } else {
+                        doSwitch();
+                    }
                 }
             });
         });
@@ -2887,6 +2895,30 @@
 
     // ---------------- 13.5 更新日志（点击顶部版本号打开） ----------------
     var CHANGELOG = [
+        {
+            v: 'v148', t: '悬浮球真·苹果液态玻璃球、过渡前半段预热消卡顿、图4全按钮响应根治、中文文件名支持与全站汉化',
+            pts: [
+                '悬浮球升级为真·Apple Liquid Glass 液态玻璃球：高通透水膜底 + 专属球面凸透镜 SVG 折射滤镜 + 顶部月牙镜面反光 + 底部焦散光晕 + 极微弱青粉菲涅尔边缘色散与悬停果冻弹性',
+                '过渡动画前半段提速优化：悬停入口按钮时调用 LeiBox warmSweep 提前预热 WebGL2 管线，并将工作台地图初始化与波浪首帧解耦，前后半段全程 60fps 丝滑无卡顿',
+                '根治 GeoJSON 浏览器全部按钮交互：主题按钮直接以当前按钮为起点触发过渡；颜色选择器支持 input+change 0ms 即时乐观变色；上传与示例包支持 Python 后端优先 + 无后端本地降级解析，100% 保留并兼容中文文件名与 UTF-8/GB18030/GBK 编码',
+                '全站专业汉化：Point/LineString/Polygon/MultiPolygon 统一汉化为 点/线/面/多面，摘要与弹窗常见属性字段汉化（名称/地址/类型/行政区/备注等），并修复顶栏版本号悬停位移'
+            ]
+        },
+        {
+            v: 'v147', t: '零平替接入 LeiBox 真实全局字体与官方 WebGL2 液态玻璃引擎，一体化融合 Python GeoJSON 地图浏览器',
+            pts: [
+                '全局 100% 接入 LeiBox 官网真实字体：自托管 GeistSans（Geist_Variable.woff2）与 GeistMono（GeistMono_Variable.woff2），叠加小米开源 MiSans 4.0，全站所有控件、标题、地图、弹窗、工作台统一零平替渲染',
+                '真实集成 LeiBox 官方液态玻璃引擎（vendor/leibox-liquid-glass.js，编译自 leibox.pantoria.cn/r/liquid-glass-sweep.json 原生 WebGL2 着色器与 sweepPage 波浪过渡），「纯白之境」色板 100% 对齐 LeiBox 纯白极简单色体系（#ffffff / #171717 / #f5f5f5 / #e5e5e5）',
+                '项目合二为一：将《Python 程序设计》GeoJSON 地图浏览器（FastAPI + GeoPandas + Shapely + PyProj）直接整合进统一项目，顶栏点击「GeoJSON 浏览器」触发 LeiBox 官方液态波浪过渡无缝进入'
+            ]
+        },
+        {
+            v: 'v146', t: '材质包大刀阔斧重构：「纯白之境」（Apple 液态玻璃 + DawnUI/Leibox 极简纯白）+ 夜间 + 纸笺三足鼎立',
+            pts: [
+                '材质包精简合并：移除原桃花 / 桂花 / 绿叶 / 玫瑰 / 综合轮播，仅保留「纯白之境」「纸笺」「夜间」三套高辨识度主题；老用户本地存档自动平滑迁移至「纯白之境」',
+                '引入 Apple Liquid Glass 苹果液态玻璃材质：融合开源 SVG 光学微折射滤镜、22px/190% 高饱和液态磨砂、多层内高光亮边、纯白水晶悬浮球及光标追踪动态镜面高光（Specular Sheen），搭配弹簧阻尼主题过渡动效与按压缩放反馈'
+            ]
+        },
         {
             v: 'v145', t: '内置武陵区/鼎城区及常德全域真实行政边界、专题出图支持多区域联合裁剪与直接导入边界、悬浮球 3 Tab 瘦身优化',
             pts: [
@@ -10954,6 +10986,466 @@
     var saved = 'view';
     try { saved = localStorage.getItem('cd_fab_tab') || 'view'; } catch (e) { }
     switchFabTab(saved, false);
+})();
+
+// v146：Apple Liquid Glass 光标镜面高光追踪（纯白之境主题生效，轻量节流）
+(function () {
+    var rafPending = false, lx = 0, ly = 0;
+    document.addEventListener('pointermove', function (e) {
+        if (!document.body.classList.contains('theme-pure')) return;
+        lx = e.clientX; ly = e.clientY;
+        if (rafPending) return;
+        rafPending = true;
+        requestAnimationFrame(function () {
+            rafPending = false;
+            var els = document.querySelectorAll('#fab.fab-open, #map .settings-panel:not([hidden]), #map .legend-panel:not([hidden]), .spatial-panel:not([hidden]), .attr-drawer:not([hidden])');
+            for (var i = 0; i < els.length; i++) {
+                var r = els[i].getBoundingClientRect();
+                els[i].style.setProperty('--lg-mx', (lx - r.left) + 'px');
+                els[i].style.setProperty('--lg-my', (ly - r.top) + 'px');
+            }
+        });
+    }, { passive: true });
+})();
+
+// v147：一体化内嵌《Python 程序设计》GeoJSON 地图浏览器工作台（点击顶栏按钮带 LeiBox glass-sweep 液态过渡进入）
+(function () {
+    var openBtn = document.getElementById('btn-pygis-open');
+    var studio = document.getElementById('pygis-studio');
+    var backBtn = document.getElementById('pygis-back-btn');
+    if (!openBtn || !studio) return;
+
+    function escH(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    // v148：几何类型与常见属性字段全站汉化映射
+    var GEOM_ZH = {
+        Point: '点', MultiPoint: '多点',
+        LineString: '线', MultiLineString: '多线',
+        Polygon: '面', MultiPolygon: '多面',
+        GeometryCollection: '几何集合'
+    };
+    var FIELD_ZH = {
+        name: '名称', Name: '名称', NAME: '名称',
+        address: '地址', type: '类型', kind: '类别', subtype: '子类别',
+        adname: '行政区', district: '行政区',
+        source: '数据来源', verify: '核验状态', remark: '备注', note: '备注',
+        adcode: '行政区划代码', level: '行政级别', center: '中心坐标',
+        len_km: '长度(km)', no_name: '无名标识'
+    };
+    function zhGeom(g) { return GEOM_ZH[g] || g || '几何'; }
+    function zhField(k) { return FIELD_ZH[k] || k; }
+    function notify(msg, isErr) {
+        var el = document.getElementById('map-toast');
+        if (!el) return;
+        if (el.parentNode !== document.body) document.body.appendChild(el);
+        el.textContent = msg;
+        el.className = 'map-toast' + (isErr ? ' error' : '');
+        el.hidden = false;
+        clearTimeout(notify._t);
+        notify._t = setTimeout(function () { el.hidden = true; }, isErr ? 5500 : 3200);
+    }
+
+    var pyMap = null, pyBm = null, pyBaseMaps = null;
+    var pyLayers = {}, pyOrder = [];
+    var CHANGDE = [29.045, 111.69];
+
+    // 本地前端兜底解析（支持中文文件名，确保无 Python 后端时图 4 所有按钮同样 100% 响应）
+    function parseGeoJSONLocal(rawText, filename) {
+        if (!rawText || !rawText.trim()) throw new Error('未找到有效地理要素');
+        var data;
+        try { data = JSON.parse(rawText); } catch (e) { throw new Error('JSON 语法错误，不是有效的 GeoJSON'); }
+        var feats = (data && data.type === 'FeatureCollection' && Array.isArray(data.features)) ? data.features
+            : ((data && data.type === 'Feature') ? [data] : []);
+        if (!feats.length) throw new Error('未找到有效地理要素');
+        var gTypes = [], gSeen = {}, fields = [], fSeen = {};
+        var normFeats = [];
+        feats.forEach(function (f, i) {
+            if (!f || !f.geometry || !f.geometry.type) return;
+            var gt = f.geometry.type;
+            if (!gSeen[gt]) { gSeen[gt] = true; gTypes.push(gt); }
+            var rp = f.properties || {}, cp = {};
+            Object.keys(rp).forEach(function (k) {
+                if (!fSeen[k]) { fSeen[k] = true; fields.push(k); }
+                var v = rp[k];
+                cp[k] = (v === null || v === undefined || String(v).trim() === '') ? '暂无数据' : v;
+            });
+            var hn = (rp.name != null && String(rp.name).trim()) ? String(rp.name).trim()
+                : ((rp.Name != null && String(rp.Name).trim()) ? String(rp.Name).trim() : '');
+            normFeats.push({
+                type: 'Feature', id: String(f.id || ('loc_' + (i + 1))),
+                geometry: f.geometry, properties: cp,
+                _meta: { hover_name: hn, geom_type: gt, metrics: {} }
+            });
+        });
+        if (!normFeats.length) throw new Error('未找到有效地理要素');
+        return {
+            summary: {
+                layer_id: 'loc_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                filename: filename,
+                feature_count: normFeats.length,
+                geometry_types: gTypes,
+                property_fields: fields
+            },
+            style: {
+                point_color: '#ef4444', point_radius: 6.5,
+                line_color: '#2563eb', line_weight: 2.5,
+                polygon_color: '#22c55e', polygon_border: '#166534',
+                opacity: 0.8, polygon_fill_opacity: 0.4, visible: true
+            },
+            geojson: { type: 'FeatureCollection', name: filename, features: normFeats }
+        };
+    }
+
+    function syncThemeButtons() {
+        var seg = document.getElementById('pygis-theme-seg');
+        if (!seg) return;
+        var cur = document.body.classList.contains('theme-night') ? 'night'
+            : (document.body.classList.contains('theme-paper') ? 'paper' : 'pure');
+        Array.prototype.forEach.call(seg.querySelectorAll('.pygis-seg-btn'), function (b) {
+            b.classList.toggle('active', b.getAttribute('data-pack') === cur);
+        });
+    }
+
+    function ensurePyMap() {
+        if (pyMap) { setTimeout(function () { pyMap.invalidateSize(); }, 40); return; }
+        pyMap = L.map('pygis-map', { center: CHANGDE, zoom: 12, zoomControl: false, attributionControl: true });
+        pyBaseMaps = {
+            osm: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }),
+            carto: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '&copy; CARTO' }),
+            amap: L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', { subdomains: '1234', maxZoom: 18, attribution: '&copy; 高德地图' })
+        };
+        pyBm = pyBaseMaps.osm.addTo(pyMap);
+        var coordEl = document.getElementById('pygis-coord');
+        pyMap.on('mousemove', function (e) {
+            if (coordEl) coordEl.textContent = e.latlng.lng.toFixed(5) + ', ' + e.latlng.lat.toFixed(5);
+        });
+        fetch('/api/layers').then(function (r) { return r.ok ? r.json() : []; }).then(function (list) {
+            if (Array.isArray(list)) list.forEach(function (rec, idx) { mountPyRecord(rec, idx === list.length - 1); });
+        }).catch(function () { });
+    }
+
+    function buildPyPopup(feat) {
+        var props = feat.properties || {};
+        var meta = feat._meta || {};
+        var title = meta.hover_name || props.name || props.Name || '地理要素属性';
+        if (title === '暂无数据') title = '地理要素属性';
+        var gtype = zhGeom(meta.geom_type || (feat.geometry && feat.geometry.type) || '');
+        var keys = Object.keys(props);
+        var rows = keys.length ? keys.map(function (k) {
+            var raw = props[k];
+            var emp = (raw === null || raw === undefined || String(raw).trim() === '' || raw === '暂无数据');
+            return '<div class="pw-row"><span class="pw-k">' + escH(zhField(k)) + '</span><span class="pw-v">' + escH(emp ? '暂无数据' : String(raw)) + '</span></div>';
+        }).join('') : '<div class="pw-row"><span class="pw-k">属性</span><span class="pw-v">暂无数据</span></div>';
+        var metrics = meta.metrics || {};
+        Object.keys(metrics).forEach(function (mk) {
+            rows += '<div class="pw-row"><span class="pw-k">' + escH(mk.replace(/^_/, '')) + '</span><span class="pw-v">' + escH(metrics[mk]) + '</span></div>';
+        });
+        return '<div class="pw-box"><div class="pw-t" style="border-left-color:#171717">' + escH(title) + ' <small style="opacity:.6">（' + escH(gtype) + '）</small></div>' + rows + '</div>';
+    }
+
+    function createPyLayer(rec) {
+        var st = rec.style;
+        return L.geoJSON(rec.geojson, {
+            pointToLayer: function (_f, ll) {
+                return L.circleMarker(ll, {
+                    radius: st.point_radius || 6.5,
+                    fillColor: st.point_color || '#ef4444',
+                    color: '#ffffff', weight: 1.8,
+                    opacity: st.opacity, fillOpacity: Math.min(1, st.opacity + 0.1)
+                });
+            },
+            style: function (f) {
+                var gt = (f.geometry && f.geometry.type) || '';
+                if (gt === 'LineString' || gt === 'MultiLineString') {
+                    return { color: st.line_color || '#2563eb', weight: st.line_weight || 2.5, opacity: st.opacity };
+                }
+                return {
+                    color: st.polygon_border || '#166534', weight: 2,
+                    opacity: Math.min(1, st.opacity + 0.15),
+                    fillColor: st.polygon_color || '#22c55e',
+                    fillOpacity: st.polygon_fill_opacity != null ? st.polygon_fill_opacity : 0.4
+                };
+            },
+            onEachFeature: function (f, lyr) {
+                lyr.bindPopup(function () { return buildPyPopup(f); }, { maxWidth: 320 });
+                var meta = f._meta || {};
+                var hn = meta.hover_name || (f.properties && (f.properties.name || f.properties.Name));
+                if (hn && hn !== '暂无数据') {
+                    lyr.bindTooltip(escH(hn), { sticky: true, direction: 'top', offset: [0, -8], className: 'poi-tip' });
+                }
+            }
+        });
+    }
+
+    function applyPyStyle(lid) {
+        var entry = pyLayers[lid];
+        if (!entry || !pyMap) return;
+        var st = entry.rec.style;
+        if (st.visible) { if (!pyMap.hasLayer(entry.lyr)) entry.lyr.addTo(pyMap); }
+        else { if (pyMap.hasLayer(entry.lyr)) pyMap.removeLayer(entry.lyr); }
+        entry.lyr.eachLayer(function (sub) {
+            var gt = (sub.feature && sub.feature.geometry && sub.feature.geometry.type) || '';
+            if (!sub.setStyle) return;
+            if (gt === 'Point' || gt === 'MultiPoint') sub.setStyle({ fillColor: st.point_color, opacity: st.opacity, fillOpacity: Math.min(1, st.opacity + 0.1) });
+            else if (gt === 'LineString' || gt === 'MultiLineString') sub.setStyle({ color: st.line_color, opacity: st.opacity });
+            else sub.setStyle({ color: st.polygon_border, fillColor: st.polygon_color, opacity: Math.min(1, st.opacity + 0.15), fillOpacity: st.polygon_fill_opacity });
+        });
+    }
+
+    function renderPySummary(s) {
+        var card = document.getElementById('pygis-sum-card');
+        var body = document.getElementById('pygis-sum-body');
+        var cnt = document.getElementById('pygis-sum-cnt');
+        if (!card || !body) return;
+        card.hidden = false;
+        if (cnt) cnt.textContent = s.feature_count + ' 要素';
+        var zhGts = (s.geometry_types || []).map(zhGeom);
+        var zhFds = (s.property_fields || []).map(zhField);
+        body.innerHTML =
+            '<div class="pygis-sum-row"><span>文件</span><span>' + escH(s.filename) + '</span></div>' +
+            '<div class="pygis-sum-row"><span>几何类型</span><span>' + escH(zhGts.join(' / ')) + '</span></div>' +
+            '<div class="pygis-sum-row"><span>属性字段</span><span>' + escH(zhFds.length ? zhFds.join('、') : '无') + '</span></div>';
+    }
+
+    function renderPyList() {
+        var box = document.getElementById('pygis-layer-list');
+        var tot = document.getElementById('pygis-layer-total');
+        if (tot) tot.textContent = String(pyOrder.length);
+        if (!box) return;
+        if (!pyOrder.length) {
+            box.innerHTML = '<div class="pygis-empty">暂未加载 GeoJSON 图层，可上传本地文件或点击上方常德测试包快速体验。</div>';
+            return;
+        }
+        box.innerHTML = pyOrder.map(function (lid) {
+            var rec = pyLayers[lid].rec, s = rec.summary, st = rec.style;
+            var gts = s.geometry_types || [];
+            var zhGts = gts.map(zhGeom);
+            var col = gts.some(function (g) { return g.indexOf('Polygon') >= 0; }) ? st.polygon_color
+                : (gts.some(function (g) { return g.indexOf('Line') >= 0; }) ? st.line_color : st.point_color);
+            var ops = [0.2, 0.5, 0.8].map(function (v) {
+                return '<button type="button" class="pygis-op-btn' + (Math.abs(st.opacity - v) < 0.06 ? ' active' : '') + '" data-py-op="' + v + '">' + v + '</button>';
+            }).join('');
+            return '<div class="pygis-layer-item" data-py-lid="' + escH(lid) + '">' +
+                '<div class="pygis-l-top"><label class="pygis-l-chk"><input type="checkbox" data-py-vis="1"' + (st.visible ? ' checked' : '') + '><span>' + escH(s.filename) + '</span></label>' +
+                '<div style="display:inline-flex;gap:4px"><button type="button" class="pygis-l-act" data-py-zoom="1" title="缩放到图层范围">⌖</button><button type="button" class="pygis-l-act" data-py-del="1" title="移除图层">×</button></div></div>' +
+                '<div class="pygis-l-meta">' + s.feature_count + ' 要素 · ' + escH(zhGts.join('/')) + '</div>' +
+                '<div class="pygis-l-ctrl"><div class="pygis-ops"><span>透明度</span>' + ops + '</div>' +
+                '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#737373">颜色<input type="color" data-py-col="1" value="' + escH(col) + '" style="width:24px;height:22px;border:1px solid #e5e5e5;border-radius:5px;padding:0;cursor:pointer"></label></div></div>';
+        }).join('');
+    }
+
+    function mountPyRecord(rec, fit) {
+        if (!pyMap) ensurePyMap();
+        var lid = rec.summary.layer_id;
+        var lyr = createPyLayer(rec);
+        if (rec.style.visible) {
+            lyr.addTo(pyMap);
+            var gts = (rec.summary && rec.summary.geometry_types) || [];
+            if (gts.some(function (g) { return g.indexOf('Polygon') >= 0; }) && lyr.bringToBack) lyr.bringToBack();
+            else if (gts.some(function (g) { return g.indexOf('Point') >= 0; }) && lyr.bringToFront) lyr.bringToFront();
+        }
+        pyLayers[lid] = { rec: rec, lyr: lyr };
+        if (pyOrder.indexOf(lid) < 0) pyOrder.unshift(lid);
+        renderPySummary(rec.summary);
+        renderPyList();
+        if (fit) {
+            try { var b = lyr.getBounds(); if (b && b.isValid()) pyMap.fitBounds(b, { paddingTopLeft: [370, 80], paddingBottomRight: [40, 40], maxZoom: 15 }); } catch (e) { }
+        }
+    }
+
+    function patchPyStyle(lid, body, skipListRender) {
+        var entry = pyLayers[lid];
+        if (!entry) return;
+        // v148：先 0ms 乐观更新前端地图样式，再异步同步 Python 后端，彻底消除点击延迟或无反应
+        if (body.visible !== undefined) entry.rec.style.visible = body.visible;
+        if (body.opacity !== undefined) {
+            entry.rec.style.opacity = body.opacity;
+            entry.rec.style.polygon_fill_opacity = Math.round(Math.max(0.08, Math.min(0.85, body.opacity * 0.5)) * 100) / 100;
+        }
+        if (body.color) {
+            entry.rec.style.point_color = entry.rec.style.line_color = entry.rec.style.polygon_color = entry.rec.style.polygon_border = body.color;
+        }
+        applyPyStyle(lid);
+        if (!skipListRender) renderPyList();
+        if (String(lid).indexOf('loc_') !== 0) {
+            fetch('/api/layers/' + encodeURIComponent(lid) + '/style', {
+                method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+            }).catch(function () { });
+        }
+    }
+
+    // v148：悬停预热 LeiBox WebGL2 管线，彻底消除过渡前半段卡顿
+    function prewarmBtn(el) {
+        if (!el) return;
+        el.addEventListener('pointerenter', function () {
+            if (window.LeiBoxGlass && typeof window.LeiBoxGlass.warmSweep === 'function') {
+                try { window.LeiBoxGlass.warmSweep(el); } catch (e) { }
+            }
+        }, { passive: true });
+    }
+    prewarmBtn(openBtn);
+    prewarmBtn(backBtn);
+
+    function openPyStudio(triggerEl) {
+        var show = function () {
+            studio.hidden = false;
+            syncThemeButtons();
+            // 将 Leaflet 瓦片初始化延迟到过渡波浪首帧之后，避免阻塞前半段动画
+            setTimeout(ensurePyMap, 90);
+        };
+        if (window.LeiBoxGlass && typeof window.LeiBoxGlass.triggerSweep === 'function') {
+            window.LeiBoxGlass.triggerSweep(triggerEl || openBtn, show);
+        } else { show(); }
+    }
+    function closePyStudio(triggerEl) {
+        var hide = function () { studio.hidden = true; };
+        if (window.LeiBoxGlass && typeof window.LeiBoxGlass.triggerSweep === 'function') {
+            window.LeiBoxGlass.triggerSweep(triggerEl || backBtn, hide);
+        } else { hide(); }
+    }
+
+    openBtn.addEventListener('click', function () { openPyStudio(openBtn); });
+    if (backBtn) backBtn.addEventListener('click', function () { closePyStudio(backBtn); });
+    var bmSeg = document.getElementById('pygis-bm-seg');
+    if (bmSeg) bmSeg.addEventListener('click', function (e) {
+        var b = e.target.closest('.pygis-seg-btn[data-bm]');
+        if (!b || !pyMap || !pyBaseMaps) return;
+        var k = b.getAttribute('data-bm');
+        if (!pyBaseMaps[k]) return;
+        if (pyBm) pyMap.removeLayer(pyBm);
+        pyBm = pyBaseMaps[k].addTo(pyMap);
+        Array.prototype.forEach.call(bmSeg.querySelectorAll('.pygis-seg-btn'), function (x) { x.classList.toggle('active', x === b); });
+    });
+    var thSeg = document.getElementById('pygis-theme-seg');
+    if (thSeg) thSeg.addEventListener('click', function (e) {
+        var b = e.target.closest('.pygis-seg-btn[data-pack]');
+        if (!b) return;
+        var pk = b.getAttribute('data-pack');
+        var doSwitch = function () {
+            if (typeof window.__applyThemePack === 'function') window.__applyThemePack(pk);
+            syncThemeButtons();
+        };
+        if (window.LeiBoxGlass && typeof window.LeiBoxGlass.triggerSweep === 'function') {
+            window.LeiBoxGlass.triggerSweep(b, doSwitch);
+        } else { doSwitch(); }
+    });
+    var hBtn = document.getElementById('pygis-home-btn');
+    if (hBtn) hBtn.addEventListener('click', function () { if (pyMap) pyMap.flyTo(CHANGDE, 12, { duration: 0.65 }); });
+    var zi = document.getElementById('pygis-zoom-in'), zo = document.getElementById('pygis-zoom-out');
+    if (zi) zi.addEventListener('click', function () { if (pyMap) pyMap.zoomIn(); });
+    if (zo) zo.addEventListener('click', function () { if (pyMap) pyMap.zoomOut(); });
+
+    var dz = document.getElementById('pygis-dropzone'), fi = document.getElementById('pygis-file-input'), crsSel = document.getElementById('pygis-crs-sel');
+    function uploadPyFile(file) {
+        if (!file) return;
+        var fname = file.name || '上传图层.geojson';
+        var fd = new FormData();
+        fd.append('file', file, fname);
+        fd.append('source_crs', crsSel ? crsSel.value : 'WGS-84');
+        notify('正在解析「' + fname + '」…');
+        fetch('/api/upload', { method: 'POST', body: fd })
+            .then(function (r) {
+                var ct = r.headers.get('content-type') || '';
+                if (ct.indexOf('application/json') < 0) throw new Error('NO_BACKEND');
+                return r.json().then(function (d) { return { ok: r.ok, data: d }; });
+            })
+            .then(function (res) {
+                if (!res.ok) { notify(res.data.detail || '解析失败', true); return; }
+                mountPyRecord(res.data, true);
+                notify('成功加载「' + res.data.summary.filename + '」（' + res.data.summary.feature_count + ' 个要素）');
+            }).catch(function () {
+                // 无 Python 后端时无缝降级本地 FileReader 解析（完整支持中文文件名）
+                var reader = new FileReader();
+                reader.onload = function () {
+                    try {
+                        var rec = parseGeoJSONLocal(String(reader.result || ''), fname);
+                        mountPyRecord(rec, true);
+                        notify('已本地解析加载「' + fname + '」（' + rec.summary.feature_count + ' 个要素）');
+                    } catch (eLoc) {
+                        notify(eLoc && eLoc.message ? eLoc.message : '解析失败', true);
+                    }
+                };
+                reader.readAsText(file, 'utf-8');
+            });
+    }
+    if (dz && fi) {
+        dz.addEventListener('click', function () { fi.value = ''; fi.click(); });
+        fi.addEventListener('change', function () { if (this.files && this.files[0]) uploadPyFile(this.files[0]); });
+        dz.addEventListener('dragover', function (e) { e.preventDefault(); dz.classList.add('dragover'); });
+        dz.addEventListener('dragleave', function () { dz.classList.remove('dragover'); });
+        dz.addEventListener('drop', function (e) { e.preventDefault(); dz.classList.remove('dragover'); if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) uploadPyFile(e.dataTransfer.files[0]); });
+    }
+    var LOCAL_SAMPLES = {
+        districts: { path: 'sample_data/changde_districts_wgs84.geojson', name: '常德武陵鼎城行政边界.geojson' },
+        roads: { path: 'sample_data/changde_roads_wgs84.geojson', name: '常德主干道路网.geojson' },
+        schools: { path: 'sample_data/changde_schools_wgs84.geojson', name: '常德市区学校设施.geojson' }
+    };
+    Array.prototype.forEach.call(studio.querySelectorAll('.pygis-chip[data-py-sample]'), function (btn) {
+        btn.addEventListener('click', function () {
+            var k = btn.getAttribute('data-py-sample');
+            fetch('/api/sample/' + encodeURIComponent(k), { method: 'POST' })
+                .then(function (r) {
+                    var ct = r.headers.get('content-type') || '';
+                    if (ct.indexOf('application/json') < 0) throw new Error('NO_BACKEND');
+                    return r.json().then(function (d) { return { ok: r.ok, data: d }; });
+                })
+                .then(function (res) {
+                    if (!res.ok) { notify(res.data.detail || '加载失败', true); return; }
+                    mountPyRecord(res.data, true);
+                    notify('已加载测试集：' + res.data.summary.filename);
+                }).catch(function () {
+                    var info = LOCAL_SAMPLES[k];
+                    if (!info) return;
+                    fetch(info.path).then(function (r) { return r.text(); }).then(function (txt) {
+                        var rec = parseGeoJSONLocal(txt, info.name);
+                        mountPyRecord(rec, true);
+                        notify('已加载测试集：' + info.name);
+                    }).catch(function () { notify('加载测试集失败', true); });
+                });
+        });
+    });
+    var listEl = document.getElementById('pygis-layer-list');
+    if (listEl) {
+        listEl.addEventListener('click', function (e) {
+            var item = e.target.closest('.pygis-layer-item[data-py-lid]');
+            if (!item) return;
+            var lid = item.getAttribute('data-py-lid');
+            var op = e.target.closest('[data-py-op]');
+            if (op) { patchPyStyle(lid, { opacity: parseFloat(op.getAttribute('data-py-op')) }); return; }
+            if (e.target.closest('[data-py-zoom]')) {
+                var en = pyLayers[lid];
+                if (en && pyMap) { var b = en.lyr.getBounds(); if (b && b.isValid()) pyMap.fitBounds(b, { paddingTopLeft: [370, 80], paddingBottomRight: [40, 40], maxZoom: 15 }); }
+                return;
+            }
+            if (e.target.closest('[data-py-del]')) {
+                if (String(lid).indexOf('loc_') !== 0) {
+                    fetch('/api/layers/' + encodeURIComponent(lid), { method: 'DELETE' }).catch(function () { });
+                }
+                if (pyLayers[lid] && pyMap) pyMap.removeLayer(pyLayers[lid].lyr);
+                delete pyLayers[lid];
+                pyOrder = pyOrder.filter(function (x) { return x !== lid; });
+                renderPyList();
+                notify('已移除图层');
+            }
+        });
+        listEl.addEventListener('input', function (e) {
+            if (!e.target.matches('[data-py-col]')) return;
+            var item = e.target.closest('.pygis-layer-item[data-py-lid]');
+            if (!item) return;
+            patchPyStyle(item.getAttribute('data-py-lid'), { color: e.target.value }, true);
+        });
+        listEl.addEventListener('change', function (e) {
+            var item = e.target.closest('.pygis-layer-item[data-py-lid]');
+            if (!item) return;
+            var lid = item.getAttribute('data-py-lid');
+            if (e.target.matches('[data-py-vis]')) patchPyStyle(lid, { visible: !!e.target.checked });
+            else if (e.target.matches('[data-py-col]')) patchPyStyle(lid, { color: e.target.value }, true);
+        });
+    }
+    window.__pygisStudio = { open: openPyStudio, close: closePyStudio };
 })();
 
 

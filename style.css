@@ -5449,3 +5449,392 @@ body.theme-paper #fab.fab-open .fab-tabs .fab-tab.active {
 body.theme-night .ly-mini-btn { background: rgba(30, 58, 138, .4); border-color: rgba(96, 165, 250, .4); color: #bfdbfe; }
 body.theme-night .ly-mini-link { color: #93c5fd; }
 body.theme-night .ly-poly-list { background: #0f1628; border-color: #334155; }
+
+/* ============================================================================
+ * v147：100% 真实 LeiBox 全局字体体系（GeistSans + GeistMono + MiSans）
+ * + LeiBox 原生「纯白之境」单色极简设计系统（#ffffff + #171717 + #f5f5f5 + #e5e5e5）
+ * + 内嵌 GeoJSON 地图浏览器工作台（#pygis-studio）
+ * ============================================================================ */
+@font-face {
+    font-family: "GeistSans";
+    src: url("fonts/Geist_Variable.woff2") format("woff2");
+    font-weight: 100 900;
+    font-display: swap;
+}
+@font-face {
+    font-family: "GeistSans Fallback";
+    src: local("Arial");
+    ascent-override: 94.56%;
+    descent-override: 27.76%;
+    line-gap-override: 0%;
+    size-adjust: 106.28%;
+}
+@font-face {
+    font-family: "GeistMono";
+    src: url("fonts/GeistMono_Variable.woff2") format("woff2");
+    font-weight: 100 900;
+    font-display: swap;
+}
+:root {
+    --font-geist-sans: "GeistSans", "GeistSans Fallback";
+    --font-geist-mono: "GeistMono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --font-chinese: "MiSans", "MiSans VF", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui;
+    --font-site-sans: var(--font-geist-sans), var(--font-chinese), sans-serif;
+}
+/* 全局所有字体强制统一为 LeiBox 真实字体栈 */
+html, body, button, input, select, textarea,
+.leaflet-container, .layout-studio, .pygis-studio,
+.attr-drawer, .spatial-panel, .cl-card, .zone-modal, .map-toast {
+    font-family: var(--font-site-sans) !important;
+}
+code, pre, .ver-tag, .pygis-coord, .scale {
+    font-family: var(--font-geist-mono), var(--font-chinese), monospace !important;
+}
+
+/* 顶部栏右侧：GeoJSON 浏览器一键入口 + 版本号 */
+.header-right-acts {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+.header-right-acts .ver-tag {
+    position: static !important;
+    right: auto !important;
+    top: auto !important;
+    transform: none !important;
+}
+.header-right-acts .ver-tag:hover {
+    transform: scale(1.04) !important;
+}
+.pygis-entry-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 10px;
+    border: 1px solid #e5e5e5;
+    background: #171717;
+    color: #fafafa;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(10, 10, 10, 0.14);
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease, box-shadow 0.2s ease;
+}
+.pygis-entry-btn:hover { background: #262626; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(10, 10, 10, 0.2); }
+.pygis-entry-btn:active { transform: scale(0.96); }
+body.theme-night .pygis-entry-btn { background: #fafafa; color: #0a0a0a; border-color: rgba(255, 255, 255, .2); }
+body.theme-paper .pygis-entry-btn { background: #7d6a4f; color: #fffdf8; border-color: #6b5a42; border-radius: 3px; }
+
+/* 1) 纯白之境：100% 对齐 LeiBox 官方纯白单色极简设计系统（#fff / #0a0a0a / #171717 / #f5f5f5 / #e5e5e5） */
+body.theme-pure {
+    --plum: #0a0a0a;
+    --rose: #171717;
+    --rose-deep: #0a0a0a;
+    --rose-soft: #f5f5f5;
+    --accent: #171717;
+    --accent-dark: #0a0a0a;
+    --accent-soft: #f5f5f5;
+    --border: #e5e5e5;
+    --ink: #0a0a0a;
+    --ink-sub: #525252;
+    --glass-blur: 22px;
+    --glass-sat: 185%;
+}
+body.theme-pure .page-header {
+    background: rgba(255, 255, 255, 0.82) !important;
+    backdrop-filter: blur(22px) saturate(185%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(185%) !important;
+    border-bottom: 1px solid #e5e5e5 !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 2px 14px rgba(10, 10, 10, 0.04) !important;
+}
+body.theme-pure .page-header h1 { color: #0a0a0a !important; letter-spacing: -0.02em; }
+body.theme-pure .blossom-logo { color: #171717 !important; }
+body.theme-pure .ver-tag {
+    background: #f5f5f5 !important;
+    border: 1px solid #e5e5e5 !important;
+    color: #171717 !important;
+}
+body.theme-pure .sidebar {
+    background: rgba(250, 250, 250, 0.86) !important;
+    backdrop-filter: blur(24px) saturate(185%) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(185%) !important;
+    border-right: 1px solid #e5e5e5 !important;
+    box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.9), 8px 0 28px rgba(10, 10, 10, 0.04) !important;
+}
+body.theme-pure .panel {
+    background: rgba(255, 255, 255, 0.86) !important;
+    border: 1px solid #e5e5e5 !important;
+    border-radius: 10px !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 1px 3px rgba(10, 10, 10, 0.04) !important;
+}
+body.theme-pure .panel h2 { color: #0a0a0a !important; }
+
+/* 2) 纯白之境浮起液态玻璃面板（LeiBox 纯白单色 + 光标动态镜面折射） */
+body.theme-pure #map .settings-panel,
+body.theme-pure #map .basemap-panel,
+body.theme-pure #map .mark-panel,
+body.theme-pure #map .legend-panel,
+body.theme-pure #map .records-panel,
+body.theme-pure #map .export-panel,
+body.theme-pure #map .measure-result,
+body.theme-pure #fab.fab-open,
+body.theme-pure .cl-card,
+body.theme-pure .spatial-panel,
+body.theme-pure .attr-drawer,
+body.theme-pure .leaflet-popup-content-wrapper {
+    background-color: rgba(255, 255, 255, 0.82) !important;
+    background-image: radial-gradient(320px circle at var(--lg-mx, 22%) var(--lg-my, 12%), rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.04) 65%) !important;
+    backdrop-filter: blur(22px) saturate(190%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(190%) !important;
+    border: 1px solid #e5e5e5 !important;
+    border-radius: 14px !important;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.98),
+        inset 0 -1px 0 rgba(10, 10, 10, 0.04),
+        0 14px 36px rgba(10, 10, 10, 0.09),
+        0 2px 6px rgba(10, 10, 10, 0.04) !important;
+}
+
+/* 3) v148 纯白之境悬浮球：真·苹果液态玻璃球（清透水膜 + 球面透镜折射 + 月牙镜面高光 + 焦散反光 + 边缘色散） */
+body.theme-pure #fab:not(.fab-open) {
+    position: fixed;
+    overflow: hidden;
+    background: radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.14) 48%, rgba(226, 232, 240, 0.22) 86%, rgba(255, 255, 255, 0.48) 100%) !important;
+    backdrop-filter: blur(2.2px) saturate(185%) brightness(1.05) url(#fab-liquid-orb) !important;
+    -webkit-backdrop-filter: blur(5px) saturate(185%) brightness(1.05) !important;
+    border: 1.2px solid rgba(255, 255, 255, 0.88) !important;
+    box-shadow:
+        inset 0 2px 5px rgba(255, 255, 255, 0.96),
+        inset 0 -5px 10px rgba(15, 23, 42, 0.12),
+        inset 2.5px 0 5px rgba(56, 189, 248, 0.24),
+        inset -2.5px 0 5px rgba(244, 114, 182, 0.20),
+        0 12px 30px rgba(15, 23, 42, 0.18),
+        0 3px 8px rgba(15, 23, 42, 0.08) !important;
+    transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.28s ease !important;
+}
+body.theme-pure #fab:not(.fab-open):hover {
+    transform: scale(1.08);
+    box-shadow:
+        inset 0 2.5px 6px rgba(255, 255, 255, 1),
+        inset 0 -6px 12px rgba(15, 23, 42, 0.14),
+        inset 3px 0 7px rgba(56, 189, 248, 0.32),
+        inset -3px 0 7px rgba(244, 114, 182, 0.26),
+        0 16px 36px rgba(15, 23, 42, 0.22) !important;
+}
+body.theme-pure #fab:not(.fab-open):active {
+    transform: scale(0.94);
+}
+/* 顶部弧形月牙镜面反光 */
+body.theme-pure #fab:not(.fab-open)::before {
+    content: "" !important;
+    position: absolute !important;
+    top: 4px !important; left: 16% !important; right: 16% !important; height: 34% !important;
+    border-radius: 50% !important;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.18) 70%, transparent 100%) !important;
+    filter: blur(0.6px);
+    pointer-events: none;
+}
+/* 底部焦散通透光晕与微晶内环 */
+body.theme-pure #fab:not(.fab-open)::after {
+    border: 1px solid rgba(255, 255, 255, 0.68) !important;
+    background: radial-gradient(circle at 50% 82%, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.04) 68%) !important;
+    box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.85) !important;
+}
+body.theme-pure #fab.fab-open .fab-tabs {
+    background: #f5f5f5 !important;
+    border: 1px solid #e5e5e5;
+}
+body.theme-pure #fab.fab-open .fab-tabs .fab-tab { color: #737373 !important; }
+body.theme-pure #fab.fab-open .fab-tabs .fab-tab.active {
+    background: #ffffff !important;
+    color: #0a0a0a !important;
+    box-shadow: 0 1px 3px rgba(10, 10, 10, 0.10) !important;
+}
+body.theme-pure #fab.fab-open button {
+    background: #ffffff !important;
+    border: 1px solid #e5e5e5 !important;
+    color: #171717 !important;
+    border-radius: 10px !important;
+    box-shadow: 0 1px 2px rgba(10, 10, 10, 0.03) !important;
+    transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
+}
+body.theme-pure #fab.fab-open button:hover {
+    background: #f5f5f5 !important;
+    border-color: #a1a1a1 !important;
+    color: #0a0a0a !important;
+    transform: translateY(-1px);
+}
+body.theme-pure #fab.fab-open button.active {
+    background: #171717 !important;
+    border-color: #171717 !important;
+    color: #fafafa !important;
+    box-shadow: 0 4px 12px rgba(10, 10, 10, 0.22) !important;
+}
+body.theme-pure .pack-switch { grid-template-columns: repeat(3, 1fr) !important; }
+body.theme-pure .pack-item.sel {
+    background: #171717 !important;
+    border-color: #171717 !important;
+    color: #fafafa !important;
+    box-shadow: 0 2px 8px rgba(10, 10, 10, 0.22) !important;
+}
+body.theme-pure .zoom-ctrl button {
+    background: rgba(255, 255, 255, 0.90) !important;
+    border: 1px solid #e5e5e5 !important;
+    color: #0a0a0a !important;
+    box-shadow: 0 4px 14px rgba(10, 10, 10, 0.08) !important;
+}
+
+/* 4) 全站美学过渡动效 */
+body.theme-morphing .page-header,
+body.theme-morphing .sidebar,
+body.theme-morphing .panel,
+body.theme-morphing #fab,
+body.theme-morphing .settings-panel,
+body.theme-morphing .legend-panel,
+body.theme-morphing .spatial-panel,
+body.theme-morphing .attr-drawer,
+body.theme-morphing .pygis-studio {
+    transition: background 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+                color 0.3s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+#fab.fab-open button:active, .pack-item:active, .ly-btn:active, .attr-chip:active {
+    transform: scale(0.95) !important;
+}
+
+/* ============================================================================
+ * 5) 一体化内嵌 GeoJSON 地图浏览器工作台（#pygis-studio）
+ * ============================================================================ */
+.pygis-studio {
+    position: fixed; inset: 0; z-index: 1650;
+    background: #fafafa; color: #0a0a0a;
+}
+.pygis-studio[hidden] { display: none !important; }
+.pygis-map-canvas { position: absolute; inset: 0; z-index: 1; transition: filter 0.4s ease; }
+.pygis-topbar, .pygis-sidebar, .pygis-dock {
+    position: absolute; z-index: 600;
+    background: rgba(255, 255, 255, 0.84);
+    backdrop-filter: blur(22px) saturate(185%);
+    -webkit-backdrop-filter: blur(22px) saturate(185%);
+    border: 1px solid #e5e5e5;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 12px 32px rgba(10, 10, 10, 0.08);
+}
+.pygis-topbar {
+    top: 14px; left: 16px; right: 16px; height: 54px; padding: 0 14px;
+    border-radius: 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.pygis-brand { display: flex; align-items: center; gap: 10px; }
+.pygis-brand-text strong { display: block; font-size: 14.5px; font-weight: 700; line-height: 1.2; }
+.pygis-brand-text span { display: block; font-size: 11px; color: #737373; }
+.pygis-controls { display: flex; align-items: center; gap: 8px; }
+.pygis-seg {
+    display: inline-flex; gap: 2px; padding: 3px;
+    border-radius: 10px; background: #f5f5f5; border: 1px solid #e5e5e5;
+}
+.pygis-seg-btn {
+    border: none; background: transparent; color: #525252;
+    padding: 5px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pygis-seg-btn.active { background: #171717; color: #fafafa; box-shadow: 0 2px 6px rgba(10, 10, 10, 0.18); }
+.pygis-pill, .pygis-mini-btn {
+    text-decoration: none; padding: 6px 11px; border-radius: 9px;
+    border: 1px solid #e5e5e5; background: #ffffff; color: #171717;
+    font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: all 0.18s ease;
+}
+.pygis-pill:hover, .pygis-mini-btn:hover { background: #171717; color: #fafafa; border-color: #171717; }
+
+.pygis-sidebar {
+    top: 80px; left: 16px; bottom: 16px; width: 348px; max-width: calc(100vw - 32px);
+    border-radius: 14px; padding: 14px;
+    display: flex; flex-direction: column; gap: 10px; overflow-y: auto;
+}
+.pygis-side-head { display: flex; align-items: center; justify-content: space-between; font-size: 13.5px; font-weight: 700; }
+.pygis-block {
+    background: #fafafa; border: 1px solid #e5e5e5; border-radius: 10px;
+    padding: 10px; display: flex; flex-direction: column; gap: 8px;
+}
+.pygis-dropzone {
+    border: 1.5px dashed #a1a1a1; border-radius: 9px; padding: 14px 10px; text-align: center;
+    cursor: pointer; background: #ffffff; transition: all 0.2s ease;
+}
+.pygis-dropzone:hover, .pygis-dropzone.dragover { border-color: #171717; background: #f5f5f5; }
+.pygis-dz-title { font-size: 12.5px; font-weight: 600; }
+.pygis-dz-sub { font-size: 11px; color: #737373; margin-top: 2px; }
+.pygis-crs-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #525252; }
+.pygis-select {
+    flex: 1; padding: 5px 8px; border-radius: 8px; border: 1px solid #e5e5e5;
+    background: #ffffff; color: #0a0a0a; font-size: 12px;
+}
+.pygis-sample-row { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 11px; color: #737373; }
+.pygis-chip {
+    border: 1px solid #e5e5e5; background: #ffffff; color: #171717;
+    padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; cursor: pointer;
+    transition: all 0.18s ease;
+}
+.pygis-chip:hover { background: #171717; color: #fafafa; border-color: #171717; }
+.pygis-sec-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; color: #525252; }
+.pygis-badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #171717; color: #fafafa; }
+.pygis-sum-body { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; }
+.pygis-sum-row { display: flex; justify-content: space-between; gap: 8px; }
+.pygis-sum-row span:first-child { color: #737373; flex-shrink: 0; }
+.pygis-sum-row span:last-child { font-weight: 600; text-align: right; word-break: break-all; }
+.pygis-layers-block { flex: 1; min-height: 140px; }
+.pygis-leg-mini { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 500; color: #737373; }
+.pygis-leg-mini i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.pygis-layer-list { display: flex; flex-direction: column; gap: 7px; }
+.pygis-empty { font-size: 12px; color: #737373; text-align: center; padding: 12px 4px; line-height: 1.5; }
+.pygis-layer-item {
+    background: #ffffff; border: 1px solid #e5e5e5; border-radius: 10px;
+    padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;
+}
+.pygis-l-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.pygis-l-chk { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; cursor: pointer; font-size: 12.5px; font-weight: 700; }
+.pygis-l-chk span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pygis-l-meta { font-size: 11px; color: #737373; }
+.pygis-l-ctrl { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 6px; border-top: 1px solid #f0f0f0; }
+.pygis-ops { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: #737373; }
+.pygis-op-btn {
+    border: 1px solid #e5e5e5; background: #ffffff; color: #525252;
+    padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;
+}
+.pygis-op-btn.active { background: #171717; color: #fafafa; border-color: #171717; }
+.pygis-l-act { border: 1px solid #e5e5e5; background: #ffffff; color: #525252; width: 24px; height: 24px; border-radius: 6px; cursor: pointer; }
+.pygis-l-act:hover { background: #171717; color: #fafafa; }
+.pygis-dock {
+    right: 16px; bottom: 16px; border-radius: 999px; padding: 5px 11px;
+    display: flex; align-items: center; gap: 4px;
+}
+.pygis-dock-btn { width: 26px; height: 26px; border: none; border-radius: 50%; background: transparent; color: #171717; font-size: 15px; font-weight: 700; cursor: pointer; }
+.pygis-dock-btn:hover { background: #f5f5f5; }
+.pygis-dock-sep { width: 1px; height: 14px; background: #e5e5e5; margin: 0 4px; }
+.pygis-coord { font-size: 11.5px; color: #525252; min-width: 120px; text-align: center; }
+
+/* #pygis-studio 夜间与纸笺适配 */
+body.theme-night .pygis-studio { background: #090d16; color: #f1f5f9; }
+body.theme-night .pygis-map-canvas { filter: brightness(0.76) contrast(1.08) invert(1) hue-rotate(180deg) saturate(0.85); }
+body.theme-night .pygis-topbar, body.theme-night .pygis-sidebar, body.theme-night .pygis-dock {
+    background: rgba(15, 23, 42, 0.84); border-color: rgba(148, 163, 184, 0.22); color: #f1f5f9;
+}
+body.theme-night .pygis-block, body.theme-night .pygis-layer-item, body.theme-night .pygis-dropzone,
+body.theme-night .pygis-select, body.theme-night .pygis-pill, body.theme-night .pygis-mini-btn,
+body.theme-night .pygis-chip, body.theme-night .pygis-op-btn, body.theme-night .pygis-l-act {
+    background: #111827; border-color: #334155; color: #e2e8f0;
+}
+body.theme-night .pygis-seg { background: #0f172a; border-color: #334155; }
+body.theme-night .pygis-seg-btn { color: #94a3b8; }
+body.theme-night .pygis-seg-btn.active, body.theme-night .pygis-op-btn.active, body.theme-night .pygis-badge { background: #fafafa; color: #0a0a0a; border-color: #fafafa; }
+body.theme-paper .pygis-studio { background: #efe8da; color: #2c241b; }
+body.theme-paper .pygis-map-canvas { filter: sepia(0.22) contrast(0.96); }
+body.theme-paper .pygis-topbar, body.theme-paper .pygis-sidebar, body.theme-paper .pygis-dock {
+    background: #faf6ee; backdrop-filter: none; border-color: #cfc4b0; border-radius: 3px;
+}
+body.theme-paper .pygis-block, body.theme-paper .pygis-layer-item, body.theme-paper .pygis-dropzone,
+body.theme-paper .pygis-seg, body.theme-paper .pygis-pill, body.theme-paper .pygis-chip { border-radius: 2px; border-color: #d9cebc; background: #fffdf8; }
+body.theme-paper .pygis-seg-btn.active, body.theme-paper .pygis-op-btn.active, body.theme-paper .pygis-badge { background: #7d6a4f; color: #fffdf8; border-color: #7d6a4f; }
